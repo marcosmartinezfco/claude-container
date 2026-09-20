@@ -1,0 +1,22 @@
+# Merge into the pyproject.toml produced by `uv init --package <repo>`.
+# Dev deps are added with `uv add --dev ruff pytest pytest-cov mypy pre-commit`, not written here.
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"  # match requires-python
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "C90", "S", "PL", "T20"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+
+[tool.mypy]
+strict = true

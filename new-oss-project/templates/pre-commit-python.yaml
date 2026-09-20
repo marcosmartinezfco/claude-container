@@ -1,0 +1,19 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
+
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types: [python]
+
+  - repo: https://github.com/astral-sh/uv-pre-commit
+    rev: 0.12.17  # pinned 2026-09-20; refresh with `gh release list -R astral-sh/uv-pre-commit -L 1`
+    hooks:
+      - id: uv-lock

@@ -1,0 +1,114 @@
+---
+name: new-oss-project
+description: "Bootstraps a new public GitHub project the way marcosmartinezfco/iptv was set up: scaffold, OpenSpec, PR-only workflow with CI gate, branch protection, anti-AI-slop lint config, CONTRIBUTING with Gen-AI disclosure, pre-commit, token-savior registration. Use when the user wants to start, open or scaffold a new open-source repo, or says \"set it up like iptv\"."
+---
+
+# New open-source project (iptv playbook)
+
+Reference implementation: `~/geek/iptv` (GitHub `marcosmartinezfco/iptv`), wiki page `components/iptv-app.md`.
+Follow the order below. Ask missing inputs with AskUserQuestion (never inline questions). Reusable artifacts live in `templates/` (copy, substitute placeholders, then adapt) and per-language details in `references/stack-profiles.md`.
+
+## Template placeholders
+
+Substitute every `{{...}}` before committing; `grep -rn '{{' --exclude-dir=.git .` must come back empty (ignore hits in unrelated `openspec/` prose).
+
+| Placeholder | Meaning |
+|-------------|---------|
+| `{{repo}}` | GitHub repo / package name |
+| `{{gh_user}}` | GitHub user for CODEOWNERS (`gh api user --jq .login`) |
+| `{{test_hint}}`, `{{local_check_cmd}}` | PR template: how tests run, command the checklist refers to |
+| `{{ci_steps}}`, `{{setup_commands}}`, `{{tools}}`, `{{config_files}}`, `{{style_rules}}`, `{{local_caveats}}` | CONTRIBUTING sections |
+
+Values per stack are listed in `references/stack-profiles.md`.
+
+## 0. Gather inputs (AskUserQuestion)
+
+- Project name / GitHub repo name, one-line description, target dir (default `~/geek/<name>`)
+- **Main language and framework** (always ask; options: Python, Swift, TypeScript/Node, Go, Rust, other; then a follow-up for framework/project type, e.g. Python: library / CLI / FastAPI service / data pipeline). This decides scaffold, lint/format/test tools and CI (steps 1 and 4). Use the matching profile in `references/stack-profiles.md`; for a stack with no profile, propose the ecosystem's standard tools and confirm before writing.
+- Visibility (default public) and license (iptv has none, so ask; MIT/Apache-2.0 are typical)
+- If the stack is undecided, give recommendations with tradeoffs first (iptv: native Swift vs Tauri/Electron; start single-platform, migrate later)
+
+Check `gh auth status` and toolchain versions first.
+
+## 1. Scaffold + repo
+
+1. `mkdir -p <dir> && cd <dir> && git init -b main`
+2. Scaffold with the stack's native tool (see the stack profile). Add `.gitignore` incl. `.token-savior-cache.json`, `.DS_Store`, build dirs.
+3. Minimal README, first commit `chore: scaffold <name>`.
+4. Confirm with AskUserQuestion (name, visibility, owner) before creating: this publishes a repo. Then `gh repo create <name> --public --source=. --remote=origin --description "<desc>" --push`
+
+## 2. OpenSpec
+
+- `openspec init . --tools claude` (never hand-mkdir under `openspec/`)
+- First change: `openspec new change add-repo-contribution-workflow --description "PR-only workflow with CI gate, branch protection, contribution guidelines to keep AI-assisted contributions high quality"`
+- Write proposal/design/specs/tasks; `openspec validate <id> --strict`; commit per the global OpenSpec commit convention (`proposal(...)`, `spec(...)`, `tasks(...)`, `feat(...)`, `archive(...)`). Include local pre-commit hooks in this change's scope, not as follow-up.
+- Then plan the product itself as further OpenSpec changes.
+
+## 3. Register with token-savior
+
+Token-savior auto-discovers projects only at server start (stdio server, one per Claude session): (1) the project containing the session's cwd (nearest ancestor with `.git`/`pyproject.toml`/`package.json`/`Cargo.toml`/`go.mod`...), and (2) direct children of `~/projects ~/dev ~/src ~/code ~/repos ~/work ~/git ~/workspace ~/Projects ~/Developer`. `~/geek` is not in that list, so `~/geek/<name>` is only picked up if the session is started from inside it. A session started from `~/geek` resolves to the `marcos` (`~`) project instead.
+
+So after creating the repo: `set_project_root` on the new dir for the current session, `reindex`, and start future sessions with `cd <repo> && claude`. Setting `WORKSPACE_ROOTS=/a,/b` (comma-separated project paths, not parents) on the MCP server pins projects permanently but disables auto-discovery, so it needs updating per project. Keep `.token-savior-cache.json` gitignored.
+
+Verify, don't assume: the wiki page `reference/token-savior.md` says registration persists per project (`list_projects` showed all `~/geek/*` repos registered across sessions), so a repo registered with `set_project_root` may be listed in later sessions even when started elsewhere. Auto-discovery (above) and registration are separate; confirm with `list_projects` in a new session before relying on either, and update the wiki page if the finding differs.
+
+## 4. Quality tooling (the "anti-slop" layer)
+
+Implement via the OpenSpec change above, on a feature branch (the only commit allowed on `main` directly is the scaffold). Lint config: errors (not warnings) for force-unwrap/cast/try equivalents; size/complexity limits as warnings (tune from real friction). Then copy from `templates/`:
+
+| Template | Destination | Notes |
+|----------|-------------|-------|
+| `ci-swift.yml` or `ci-python.yml` | `.github/workflows/ci.yml` | on `pull_request` to `main`; the single job must be named `build-and-check` (branch protection references it); test step skips gracefully if no tests exist. Free runners for public repos |
+| `pre-commit-swift.yaml` or `pre-commit-python.yaml` | `.pre-commit-config.yaml` | local hooks mirroring CI. Then `brew install pre-commit && pre-commit install`, and verify the hook blocks a deliberate violation |
+| `pyproject-fragment.toml` | merge into `pyproject.toml` | Python only |
+| `CONTRIBUTING.md` | `CONTRIBUTING.md` | PR-only workflow, setup, style, PR guidelines, **Gen-AI disclosure policy** (adapted from Apache Airflow's contributing docs; keep the credit) |
+| `pull_request_template.md` | `.github/pull_request_template.md` | what/why, how tested, Gen-AI disclosure checkboxes, checklist |
+| `CODEOWNERS` | `.github/CODEOWNERS` | `* @{{gh_user}}` |
+| `branch-protection.json` | used in step 5, not committed | |
+
+Swift lint/format config is not templated; copy `.swiftlint.yml` and `.swiftformat` from `~/geek/iptv` (values in the Swift profile).
+
+## 5. Land it, then lock `main`
+
+1. Branch, commit (conventional commits + attribution line), push, `gh pr create` (PR body follows the template, with Gen-AI disclosure).
+2. Poll `gh pr checks <n>` until CI is green; if it fails read `gh run view <id> --log-failed`, fix, repeat.
+3. `gh pr merge <n> --squash --delete-branch`; this PR is deliberately the last one merged before protection.
+4. Confirm with AskUserQuestion, then enable branch protection (it changes repo settings; the job name must have run at least once to be selectable):
+
+```bash
+gh api repos/<user>/<repo>/branches/main/protection --method PUT \
+  -H "Accept: application/vnd.github+json" --input <base>/templates/branch-protection.json
+```
+
+   `<base>` is the skill's base directory announced when the skill loads. Use `--input` with a JSON file; nested `-f` flags for `checks[]` are fragile. Verify with a GET. Optionally `gh repo edit --delete-branch-on-merge`.
+
+## 6. Archive + wiki
+
+`spec-archive` and `wiki-ingest` are user-invoked only, so this skill cannot call them. Ask the user (AskUserQuestion) whether to run `/spec-archive <id>` and `/wiki-ingest` themselves, or to do both inline as below. Either way, never `--yes` / `--skip-specs`.
+
+**Archive inline** (the Bash tool has no TTY, so a bare `openspec archive <id>` dies with "User force closed the prompt"):
+1. `openspec validate <id> --strict` must be clean; fix warnings first, and update the spec deltas if what was built differs from them.
+2. Dry run `openspec archive <id> </dev/null`; it aborts at the first prompt and changes nothing. Relay the prompt text to the user with AskUserQuestion.
+3. On approval only, answer it: `printf 'y\n' | openspec archive <id>`. Prompts are read one at a time, so if another appears the run aborts again with nothing applied: relay it, get approval, then supply one delayed `y` per approved prompt, e.g. `(printf 'y\n'; sleep 1; printf 'y\n') | openspec archive <id>`. This answers the prompts after explicit approval; it is not `--yes`.
+4. Review `git diff openspec/specs/` (ADDED/MODIFIED/REMOVED match what was built) and that `openspec/changes/archive/YYYY-MM-DD-<id>/` exists; commit `archive(<id>): completed` (pre-commit first, attribution trailer).
+5. Confirm specs reach `main`: `git fetch origin && git diff origin/main -- openspec/specs`. A non-empty diff means the archive commit is stranded off `main` and must go through a PR (ask before pushing or opening one).
+
+**Wiki inline** (the wiki is `~/wiki`, a shared repo; write `~/wiki` literally with the tilde):
+1. Create `components/<name>.md` with frontmatter `tags: [component, <topic>]` and `updated: <today>`; write for a reader with no context (exact commands, versions), and cite or drop non-obvious claims. Link related pages and add a link back from them.
+2. `index.md`: add `- [[<name>]] — <summary> _(ingested YYYY-MM-DD)_` under the right section and bump `updated:`.
+3. `log.md`: insert at the top, directly under `# Wiki Log` (newest first, never edit past entries):
+   ```
+   ## YYYY-MM-DD — <area>: <one-line summary>
+   Pages written: components/<name>.md
+   Source: <repo URL>
+   ```
+   then bump `updated:` in the `log.md` frontmatter.
+4. `git -C ~/wiki status`; stage only the files you changed (`git add <paths>`, never a blind `git add -A`; ask about unrelated modifications such as `.obsidian/graph.json`), commit `docs: add <name> component page` with the session's Co-Authored-By trailer, and `git -C ~/wiki push`. On push failure report the exact error and never force-push.
+
+## Gotchas (learned on iptv)
+
+- Solo repo: don't set `require_code_owner_reviews`; authors can't review their own PRs, so it can never be satisfied. Approval count 0 is intended; CI + PR-only is the gate.
+- SwiftLint needs full Xcode.app; on a CLT-only Mac use `SKIP=swiftlint git commit` and rely on CI (document in CONTRIBUTING).
+- `brew untap aws/tap || true` before `brew install` in macOS CI if the runner's tap breaks installs.
+- Archive commits can be stranded off `main` if the PR merges only the code commits; check specs landed.
+- Don't leave stray `.md`/`.json` files in the repo root (global File Hygiene rule).
