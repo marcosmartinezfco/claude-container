@@ -13,7 +13,7 @@ Pick the profile matching the answer to the language question in step 0. Placeho
 
 ## Python (uv only, never pip)
 
-- Scaffold: `uv init --package {{repo}}` (src layout; `--app` for services/scripts, `--lib` for libraries with `py.typed`). Pin `.python-version`, set `requires-python`.
+- Scaffold: `uv init --package --name {{repo}} .` (run inside the already-created repo dir; without the `.`, uv creates a nested `{{repo}}/` subdirectory; src layout; `--app` for services/scripts, `--lib` for libraries with `py.typed`). Pin `.python-version`, set `requires-python`.
 - Dev deps: `uv add --dev ruff pytest pytest-cov mypy pre-commit` (add `pytest-asyncio`, `httpx` etc. by framework). Commit `uv.lock`, never hand-edit it.
 - Config: merge `templates/pyproject-fragment.toml` into `pyproject.toml`. Ruff rules include T20 (no `print`), E722 (no bare except), S101 (no `assert`) with a per-file ignore for `tests/`.
 - Dry run (2026-09-20, throwaway dir, deleted): `uv init --package demo` + dev deps + the fragment gave ruff format/mypy/pytest green and `uv sync --locked --all-groups` OK, but `ruff check` flagged the scaffold's own `print` in `src/demo/__init__.py` (T201). Replace it with real logic or `sys.stdout.write` in the first commit. `pre-commit run` was not exercised on staged files.
