@@ -46,11 +46,15 @@ Check `gh auth status` and toolchain versions first.
 
 ## 3. Register with token-savior
 
-Token-savior auto-discovers projects only at server start (stdio server, one per Claude session): (1) the project containing the session's cwd (nearest ancestor with `.git`/`pyproject.toml`/`package.json`/`Cargo.toml`/`go.mod`...), and (2) direct children of `~/projects ~/dev ~/src ~/code ~/repos ~/work ~/git ~/workspace ~/Projects ~/Developer`. `~/geek` is not in that list, so `~/geek/<name>` is only picked up if the session is started from inside it. A session started from `~/geek` resolves to the `marcos` (`~`) project instead.
+Token-savior (verified against 4.21.0 source, see wiki `reference/token-savior.md`) builds its project list once, when the stdio server starts (one server per Claude session): from `WORKSPACE_ROOTS` if set, otherwise by auto-discovery of (1) the project containing the session's cwd (nearest ancestor with `.git`/`pyproject.toml`/`package.json`/`Cargo.toml`/`go.mod`...) and (2) direct children of `~/projects ~/dev ~/src ~/code ~/repos ~/work ~/git ~/workspace ~/Projects ~/Developer`. `~/geek` is not in that list, and `~/package.json` exists, so a session started from `~/geek` lists only `marcos` (`~`).
 
-So after creating the repo: `set_project_root` on the new dir for the current session, `reindex`, and start future sessions with `cd <repo> && claude`. Setting `WORKSPACE_ROOTS=/a,/b` (comma-separated project paths, not parents) on the MCP server pins projects permanently but disables auto-discovery, so it needs updating per project. Keep `.token-savior-cache.json` gitignored.
+After creating the repo:
+1. `set_project_root` on the new dir (registers, indexes and activates it for this session), then `reindex` if needed. This also appends the path to `~/.local/share/token-savior/registered_projects.json`.
+2. That persisted file is NOT loaded into `list_projects` at startup. In a later session the repo is reachable with `switch_project('<name>')` (or `switch_project('<absolute path>')`), but it will not be listed until then.
+3. Simplest routine: start sessions with `cd ~/geek/<repo> && claude`, so auto-discovery registers that repo.
+4. To have several projects listed in every session, set `WORKSPACE_ROOTS=/abs/a,/abs/b` (comma-separated project paths, not parents, no globs) in the token-savior MCP server's env. This is a user config change (`claude mcp` settings); do not edit `~/.claude.json` yourself, give the user the command. It disables auto-discovery, so every new project must be appended.
 
-Verify, don't assume: the wiki page `reference/token-savior.md` says registration persists per project (`list_projects` showed all `~/geek/*` repos registered across sessions), so a repo registered with `set_project_root` may be listed in later sessions even when started elsewhere. Auto-discovery (above) and registration are separate; confirm with `list_projects` in a new session before relying on either, and update the wiki page if the finding differs.
+Keep `.token-savior-cache.json` gitignored (it is a per-project index cache and registers nothing).
 
 ## 4. Quality tooling (the "anti-slop" layer)
 
