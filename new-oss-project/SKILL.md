@@ -19,28 +19,31 @@ Substitute every `{{...}}` before committing; `grep -rn '{{' --exclude-dir=.git 
 | `{{test_hint}}`, `{{local_check_cmd}}` | PR template: how tests run, command the checklist refers to |
 | `{{ci_steps}}`, `{{setup_commands}}`, `{{tools}}`, `{{config_files}}`, `{{style_rules}}`, `{{local_caveats}}` | CONTRIBUTING sections |
 
-Values per stack are listed in `references/stack-profiles.md`.
+Values per stack are listed in `references/stack-profiles.md`. In `CONTRIBUTING.md`, `{{setup_commands}}` already sits inside a ```` ```bash ```` fence (substitute bare commands, one per line, no extra fence) and `{{style_rules}}` follows a `- ` bullet (substitute one sentence, no leading dash).
 
 ## 0. Gather inputs (AskUserQuestion)
 
 - Project name / GitHub repo name, one-line description, target dir (default `~/geek/<name>`)
 - **Main language and framework** (always ask; options: Python, Swift, TypeScript/Node, Go, Rust, other; then a follow-up for framework/project type, e.g. Python: library / CLI / FastAPI service / data pipeline). This decides scaffold, lint/format/test tools and CI (steps 1 and 4). Use the matching profile in `references/stack-profiles.md`; for a stack with no profile, propose the ecosystem's standard tools and confirm before writing.
 - Visibility (default public) and license (iptv has none, so ask; MIT/Apache-2.0 are typical)
-- If the stack is undecided, give recommendations with tradeoffs first (iptv: native Swift vs Tauri/Electron; start single-platform, migrate later)
+- If the stack is undecided, give recommendations with tradeoffs first (iptv: native Swift vs Tauri/Electron; start single-platform, migrate later). When the user cites an app as a style reference (airbar: oMLX), look up what it is built with and say so; that usually settles the stack.
+- If the product depends on a third-party device, API or data source, web-search its current access route (official API, deprecations, unofficial protocols) before fixing scope, and offer the unverified parts as a later spike rather than v1 (airbar: Google Health API in v1, Fitbit Air BLE deferred because no documented API exists).
 
-Check `gh auth status` and toolchain versions first.
+AskUserQuestion takes at most 4 questions per call: batch them (identity + stack + license first, follow-ups second). Check `gh auth status` and toolchain versions (`swift --version`, `xcodebuild -version`, `uv --version`, ...) first.
 
 ## 1. Scaffold + repo
 
 1. `mkdir -p <dir> && cd <dir> && git init -b main`
 2. Scaffold with the stack's native tool (see the stack profile). Add `.gitignore` incl. `.token-savior-cache.json`, `.DS_Store`, build dirs.
-3. Minimal README, first commit `chore: scaffold <name>`.
+3. Minimal README, plus `LICENSE` for the chosen license (MIT: `curl -s https://raw.githubusercontent.com/spdx/license-list-data/main/text/MIT.txt`, fill `<year>` and `<copyright holders>` from `git config user.name`). Make sure the scaffold builds and passes the stack's lint rules (see profile gotchas), then first commit `chore: scaffold <name>`.
 4. Confirm with AskUserQuestion (name, visibility, owner) before creating: this publishes a repo. Then `gh repo create <name> --public --source=. --remote=origin --description "<desc>" --push`
 
 ## 2. OpenSpec
 
 - `openspec init . --tools claude` (never hand-mkdir under `openspec/`)
 - First change: `openspec new change add-repo-contribution-workflow --description "PR-only workflow with CI gate, branch protection, contribution guidelines to keep AI-assisted contributions high quality"`
+- `openspec init` also writes `.claude/` (opsx commands/skills); commit it, as iptv does.
+- Fast path: copy `proposal.md`, `design.md`, `tasks.md` and `specs/` from `~/geek/iptv/openspec/changes/archive/2026-07-18-add-repo-contribution-workflow/`, then remove iptv-specific text (`grep -rniE 'iptv|catalog|Command Line'`), reset every `[x]` to `[ ]` and strip the per-task completion notes. Keep the proposal's `## Why` under 1000 characters (`validate --strict` passes, but `archive` warns).
 - Write proposal/design/specs/tasks; `openspec validate <id> --strict`; commit per the global OpenSpec commit convention (`proposal(...)`, `spec(...)`, `tasks(...)`, `feat(...)`, `archive(...)`). Include local pre-commit hooks in this change's scope, not as follow-up.
 - Then plan the product itself as further OpenSpec changes.
 
@@ -95,12 +98,12 @@ gh api repos/<user>/<repo>/branches/main/protection --method PUT \
 2. Dry run `openspec archive <id> </dev/null`; it aborts at the first prompt and changes nothing. Relay the prompt text to the user with AskUserQuestion.
 3. On approval only, answer it: `printf 'y\n' | openspec archive <id>`. Prompts are read one at a time, so if another appears the run aborts again with nothing applied: relay it, get approval, then supply one delayed `y` per approved prompt, e.g. `(printf 'y\n'; sleep 1; printf 'y\n') | openspec archive <id>`. This answers the prompts after explicit approval; it is not `--yes`.
 4. Review `git diff openspec/specs/` (ADDED/MODIFIED/REMOVED match what was built) and that `openspec/changes/archive/YYYY-MM-DD-<id>/` exists; commit `archive(<id>): completed` (pre-commit first, attribution trailer).
-5. Confirm specs reach `main`: `git fetch origin && git diff origin/main -- openspec/specs`. A non-empty diff means the archive commit is stranded off `main` and must go through a PR (ask before pushing or opening one).
+5. Confirm specs reach `main`: `git fetch origin && git diff origin/main -- openspec/specs`. A non-empty diff means the archive commit is stranded off `main` and must go through a PR (ask before pushing or opening one). Once protection is on, this is always the case: archive on an `archive/<id>` branch and update any paths that still point at `openspec/changes/<id>/` (e.g. the comment in `.swiftlint.yml`) to the archived location.
 
 **Wiki inline** (the wiki is `~/wiki`, a shared repo; write `~/wiki` literally with the tilde):
 1. Create `components/<name>.md` with frontmatter `tags: [component, <topic>]` and `updated: <today>`; write for a reader with no context (exact commands, versions), and cite or drop non-obvious claims. Link related pages and add a link back from them.
 2. `index.md`: add `- [[<name>]] — <summary> _(ingested YYYY-MM-DD)_` under the right section and bump `updated:`.
-3. `log.md`: insert at the top, directly under `# Wiki Log` (newest first, never edit past entries):
+3. `log.md`: insert at the top, after the `Append-only changelog...` line under `# Wiki Log` (newest first, never edit past entries). That line itself contains `` `## YYYY-MM-DD — summary` ``, so never locate the insertion point by searching for the first `## `; anchor on the full line instead:
    ```
    ## YYYY-MM-DD — <area>: <one-line summary>
    Pages written: components/<name>.md

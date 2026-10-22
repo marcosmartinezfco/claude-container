@@ -29,7 +29,7 @@ don't worry if you skip this step, but it saves round-trips.
 Most style is enforced by {{tools}} (see {{config_files}}); run them locally rather than
 relying on review to catch formatting nits. A few rules worth calling out explicitly:
 
-{{style_rules}}
+- {{style_rules}}
 - Keep functions and types small and focused; the lint config's length/complexity warnings are
   a signal to split things up, not a target to squeeze under.
 - Don't leave dead code, commented-out code, or speculative abstractions for features that

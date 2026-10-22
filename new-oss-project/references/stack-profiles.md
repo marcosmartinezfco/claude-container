@@ -2,14 +2,17 @@
 
 Pick the profile matching the answer to the language question in step 0. Placeholders `{{...}}` are documented in SKILL.md.
 
-## Swift (reference: `~/geek/iptv`)
+## Swift (reference: `~/geek/iptv`; second run: `~/geek/airbar`, 2026-10-22)
 
-- Scaffold: `swift package init --type executable`.
+- Scaffold: `swift package init --type executable --name {{repo}}`. Then, before the first commit:
+  - Set the first line of `Package.swift` to `// swift-tools-version: 6.0`. The tool writes the local toolchain's version (6.4 on Xcode 27.1), and the `macos-latest` runner had 6.3.3, so CI failed with "using Swift tools version 6.4.0 but the installed version is 6.3.3".
+  - A lowercase `--name` yields `struct <name>`, which fails SwiftLint `type_name` as an error; rename it to UpperCamelCase (`struct Airbar`).
 - Lint/format: copy `.swiftlint.yml` and `.swiftformat` from `~/geek/iptv` (`force_unwrapping`, `force_cast`, `force_try` = error; opt-in `redundant_type_annotation`, `empty_count`, `closure_end_indentation`, `toggle_bool`; `function_body_length` 60, `type_body_length` 300, `file_length` 400, `cyclomatic_complexity` 12, `line_length` 120; SwiftFormat: Swift 6, indent 4, maxwidth 120, wrap before-first).
 - Templates: `ci-swift.yml` (runs on `macos-latest`), `pre-commit-swift.yaml`.
 - Placeholders: `{{test_hint}}` = `swift build / swift run walkthrough`; `{{local_check_cmd}}` = `swift build` and `swiftformat --lint .`; `{{ci_steps}}` = `build, lint, format check, test`; `{{setup_commands}}` = `brew install swiftlint swiftformat pre-commit` then `pre-commit install`; `{{tools}}` = `swiftlint`/`swiftformat`; `{{config_files}}` = `.swiftlint.yml` / `.swiftformat`.
 - `{{style_rules}}`: no force unwrapping (`!`), force casting (`as!`), or `try!` in non-test code.
-- `{{local_caveats}}` (iptv): with only Xcode Command Line Tools (no full Xcode), `swiftlint` crashes with a SourceKit loading error; use `SKIP=swiftlint git commit ...` and rely on CI. `swiftformat` is unaffected.
+- Menu bar apps (airbar): the style reference was oMLX, a native SwiftUI status-item app; plan the product around `MenuBarExtra`/`NSStatusItem` + popover, Keychain for tokens, Swift Charts for graphs.
+- `{{local_caveats}}` (iptv; still worth documenting for contributors, although this Mac now has full Xcode 27.1 and the SwiftLint hook works locally): with only Xcode Command Line Tools (no full Xcode), `swiftlint` crashes with a SourceKit loading error; use `SKIP=swiftlint git commit ...` and rely on CI. `swiftformat` is unaffected.
 
 ## Python (uv only, never pip)
 
