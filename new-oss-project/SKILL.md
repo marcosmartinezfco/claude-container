@@ -1,11 +1,11 @@
 ---
 name: new-oss-project
-description: "Bootstraps a new public GitHub project the way marcosmartinezfco/iptv was set up: scaffold, OpenSpec, PR-only workflow with CI gate, branch protection, anti-AI-slop lint config, CONTRIBUTING with Gen-AI disclosure, pre-commit, token-savior registration. Use when the user wants to start, open or scaffold a new open-source repo, or says \"set it up like iptv\"."
+description: "Bootstraps a new public GitHub project in any language (stack-specific details live in per-language profiles): scaffold, OpenSpec, PR-only workflow with CI gate, branch protection, anti-AI-slop lint config, CONTRIBUTING with Gen-AI disclosure, pre-commit, token-savior registration. Use when the user wants to start, open or scaffold a new open-source repo, or says \"set it up like iptv\"."
 ---
 
-# New open-source project (iptv playbook)
+# New open-source project
 
-Reference implementation: `~/geek/iptv` (GitHub `marcosmartinezfco/iptv`), wiki page `components/iptv-app.md`.
+This file is language-agnostic. Everything that depends on the language (scaffold command, toolchain check, lint/format/test tools, CI and pre-commit templates, placeholder values, reference repo, gotchas) lives in the matching profile in `references/stack-profiles.md`; read it as soon as the stack is chosen. Past runs are listed per profile; the wiki runbook is `runbooks/new-oss-project.md`.
 Follow the order below. Ask missing inputs with AskUserQuestion (never inline questions). Reusable artifacts live in `templates/` (copy, substitute placeholders, then adapt) and per-language details in `references/stack-profiles.md`.
 
 ## Template placeholders
@@ -25,11 +25,11 @@ Values per stack are listed in `references/stack-profiles.md`. In `CONTRIBUTING.
 
 - Project name / GitHub repo name, one-line description, target dir (default `~/geek/<name>`)
 - **Main language and framework** (always ask; options: Python, Swift, TypeScript/Node, Go, Rust, other; then a follow-up for framework/project type, e.g. Python: library / CLI / FastAPI service / data pipeline). This decides scaffold, lint/format/test tools and CI (steps 1 and 4). Use the matching profile in `references/stack-profiles.md`; for a stack with no profile, propose the ecosystem's standard tools and confirm before writing.
-- Visibility (default public) and license (iptv has none, so ask; MIT/Apache-2.0 are typical)
-- If the stack is undecided, give recommendations with tradeoffs first (iptv: native Swift vs Tauri/Electron; start single-platform, migrate later). When the user cites an app as a style reference (airbar: oMLX), look up what it is built with and say so; that usually settles the stack.
-- If the product depends on a third-party device, API or data source, web-search its current access route (official API, deprecations, unofficial protocols) before fixing scope, and offer the unverified parts as a later spike rather than v1 (airbar: Google Health API in v1, Fitbit Air BLE deferred because no documented API exists).
+- Visibility (default public) and license (always ask; MIT/Apache-2.0 are typical)
+- If the stack is undecided, give recommendations with tradeoffs first (e.g. native vs cross-platform; start single-platform, migrate later). When the user cites an existing app as a style reference, look up what it is built with and say so; that usually settles the stack.
+- If the product depends on a third-party device, API or data source, web-search its current access route (official API, deprecations, unofficial protocols) before fixing scope, and offer the unverified parts as a later spike rather than v1 (e.g. an official cloud API in v1, an undocumented device protocol deferred).
 
-AskUserQuestion takes at most 4 questions per call: batch them (identity + stack + license first, follow-ups second). Check `gh auth status` and toolchain versions (`swift --version`, `xcodebuild -version`, `uv --version`, ...) first.
+AskUserQuestion takes at most 4 questions per call: batch them (identity + stack + license first, follow-ups second). Check `gh auth status` first, and the toolchain listed in the chosen profile once the stack is known.
 
 ## 1. Scaffold + repo
 
@@ -42,8 +42,8 @@ AskUserQuestion takes at most 4 questions per call: batch them (identity + stack
 
 - `openspec init . --tools claude` (never hand-mkdir under `openspec/`)
 - First change: `openspec new change add-repo-contribution-workflow --description "PR-only workflow with CI gate, branch protection, contribution guidelines to keep AI-assisted contributions high quality"`
-- `openspec init` also writes `.claude/` (opsx commands/skills); commit it, as iptv does.
-- Fast path: copy `proposal.md`, `design.md`, `tasks.md` and `specs/` from `~/geek/iptv/openspec/changes/archive/2026-07-18-add-repo-contribution-workflow/`, then remove iptv-specific text (`grep -rniE 'iptv|catalog|Command Line'`), reset every `[x]` to `[ ]` and strip the per-task completion notes. Keep the proposal's `## Why` under 1000 characters (`validate --strict` passes, but `archive` warns).
+- `openspec init` also writes `.claude/` (opsx commands/skills); commit it.
+- Fast path: copy `proposal.md`, `design.md`, `tasks.md` and `specs/` from the archived `add-repo-contribution-workflow` change of the profile's reference repo (`<ref>/openspec/changes/archive/*-add-repo-contribution-workflow/`), then remove project-specific text (grep for the old repo's name and features), swap tool names for the chosen stack's, reset every `[x]` to `[ ]` and strip the per-task completion notes. If the stack has no reference repo yet, write the change from scratch with the same structure (capabilities `contribution-workflow` and `code-quality-tooling`). Keep the proposal's `## Why` under 1000 characters (`validate --strict` passes, but `archive` warns).
 - Write proposal/design/specs/tasks; `openspec validate <id> --strict`; commit per the global OpenSpec commit convention (`proposal(...)`, `spec(...)`, `tasks(...)`, `feat(...)`, `archive(...)`). Include local pre-commit hooks in this change's scope, not as follow-up.
 - Then plan the product itself as further OpenSpec changes.
 
@@ -61,19 +61,18 @@ Keep `.token-savior-cache.json` gitignored (it is a per-project index cache and 
 
 ## 4. Quality tooling (the "anti-slop" layer)
 
-Implement via the OpenSpec change above, on a feature branch (the only commit allowed on `main` directly is the scaffold). Lint config: errors (not warnings) for force-unwrap/cast/try equivalents; size/complexity limits as warnings (tune from real friction). Then copy from `templates/`:
+Implement via the OpenSpec change above, on a feature branch (the only commit allowed on `main` directly is the scaffold). Lint config: errors (not warnings) for the language's unsafe escape hatches (the profile lists them, e.g. force unwraps, bare excepts, `any`, `unwrap()`); size/complexity limits as warnings (tune from real friction). Then copy from `templates/` (the profile names the stack-specific files):
 
 | Template | Destination | Notes |
 |----------|-------------|-------|
-| `ci-swift.yml` or `ci-python.yml` | `.github/workflows/ci.yml` | on `pull_request` to `main`; the single job must be named `build-and-check` (branch protection references it); test step skips gracefully if no tests exist. Free runners for public repos |
-| `pre-commit-swift.yaml` or `pre-commit-python.yaml` | `.pre-commit-config.yaml` | local hooks mirroring CI. Then `brew install pre-commit && pre-commit install`, and verify the hook blocks a deliberate violation |
-| `pyproject-fragment.toml` | merge into `pyproject.toml` | Python only |
+| `ci-<stack>.yml` | `.github/workflows/ci.yml` | on `pull_request` to `main`; the single job must be named `build-and-check` (branch protection references it); test step skips gracefully if no tests exist. Free runners for public repos |
+| `pre-commit-<stack>.yaml` | `.pre-commit-config.yaml` | local hooks mirroring CI. Then install pre-commit (as the profile says) and `pre-commit install`, and verify the hook blocks a deliberate violation |
 | `CONTRIBUTING.md` | `CONTRIBUTING.md` | PR-only workflow, setup, style, PR guidelines, **Gen-AI disclosure policy** (adapted from Apache Airflow's contributing docs; keep the credit) |
 | `pull_request_template.md` | `.github/pull_request_template.md` | what/why, how tested, Gen-AI disclosure checkboxes, checklist |
 | `CODEOWNERS` | `.github/CODEOWNERS` | `* @{{gh_user}}` |
 | `branch-protection.json` | used in step 5, not committed | |
 
-Swift lint/format config is not templated; copy `.swiftlint.yml` and `.swiftformat` from `~/geek/iptv` (values in the Swift profile).
+Plus any stack-only config the profile lists (copied from its reference repo or merged from a fragment in `templates/`). For a stack without a profile there are no templates: write `ci.yml` and `.pre-commit-config.yaml` by analogy with an existing one, keep the job name `build-and-check`, and add a profile and templates at the end (see "Keep this skill current").
 
 ## 5. Land it, then lock `main`
 
@@ -98,7 +97,7 @@ gh api repos/<user>/<repo>/branches/main/protection --method PUT \
 2. Dry run `openspec archive <id> </dev/null`; it aborts at the first prompt and changes nothing. Relay the prompt text to the user with AskUserQuestion.
 3. On approval only, answer it: `printf 'y\n' | openspec archive <id>`. Prompts are read one at a time, so if another appears the run aborts again with nothing applied: relay it, get approval, then supply one delayed `y` per approved prompt, e.g. `(printf 'y\n'; sleep 1; printf 'y\n') | openspec archive <id>`. This answers the prompts after explicit approval; it is not `--yes`.
 4. Review `git diff openspec/specs/` (ADDED/MODIFIED/REMOVED match what was built) and that `openspec/changes/archive/YYYY-MM-DD-<id>/` exists; commit `archive(<id>): completed` (pre-commit first, attribution trailer).
-5. Confirm specs reach `main`: `git fetch origin && git diff origin/main -- openspec/specs`. A non-empty diff means the archive commit is stranded off `main` and must go through a PR (ask before pushing or opening one). Once protection is on, this is always the case: archive on an `archive/<id>` branch and update any paths that still point at `openspec/changes/<id>/` (e.g. the comment in `.swiftlint.yml`) to the archived location.
+5. Confirm specs reach `main`: `git fetch origin && git diff origin/main -- openspec/specs`. A non-empty diff means the archive commit is stranded off `main` and must go through a PR (ask before pushing or opening one). Once protection is on, this is always the case: archive on an `archive/<id>` branch and update any paths that still point at `openspec/changes/<id>/` (e.g. comments in lint config) to the archived location.
 
 **Wiki inline** (the wiki is `~/wiki`, a shared repo; write `~/wiki` literally with the tilde):
 1. Create `components/<name>.md` with frontmatter `tags: [component, <topic>]` and `updated: <today>`; write for a reader with no context (exact commands, versions), and cite or drop non-obvious claims. Link related pages and add a link back from them.
@@ -112,10 +111,14 @@ gh api repos/<user>/<repo>/branches/main/protection --method PUT \
    then bump `updated:` in the `log.md` frontmatter.
 4. `git -C ~/wiki status`; stage only the files you changed (`git add <paths>`, never a blind `git add -A`; ask about unrelated modifications such as `.obsidian/graph.json`), commit `docs: add <name> component page` with the session's Co-Authored-By trailer, and `git -C ~/wiki push`. On push failure report the exact error and never force-push.
 
-## Gotchas (learned on iptv)
+## Gotchas (all stacks)
 
 - Solo repo: don't set `require_code_owner_reviews`; authors can't review their own PRs, so it can never be satisfied. Approval count 0 is intended; CI + PR-only is the gate.
-- SwiftLint needs full Xcode.app; on a CLT-only Mac use `SKIP=swiftlint git commit` and rely on CI (document in CONTRIBUTING).
-- `brew untap aws/tap || true` before `brew install` in macOS CI if the runner's tap breaks installs.
+- Pin the language/tools version to what the CI runner has, not what the local toolchain wrote; a newer local toolchain silently raises the minimum and fails the first CI run.
+- AskUserQuestion takes at most 4 questions per call.
 - Archive commits can be stranded off `main` if the PR merges only the code commits; check specs landed.
 - Don't leave stray `.md`/`.json` files in the repo root (global File Hygiene rule).
+
+## Keep this skill current
+
+Every run teaches something. Before finishing, ask the user whether to fold the learnings back in, then: put language-specific findings in that stack's profile (its gotchas, placeholder values, reference repo, past runs), and only generic ones here. A stack used for the first time gets a new profile and its `ci-<stack>.yml` / `pre-commit-<stack>.yaml` templates. Mirror notable gotchas in the wiki runbook `runbooks/new-oss-project.md`. Then commit and push `~/.claude/skills` (its own git repo; stage only `new-oss-project/`).
