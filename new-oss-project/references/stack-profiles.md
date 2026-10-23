@@ -6,7 +6,7 @@ Each profile covers: toolchain check, scaffold (plus fixes needed before the fir
 
 ## Swift
 
-- Reference repo: `~/geek/iptv` (wiki `components/iptv-app.md`). Past runs: iptv (2026-07-18), airbar (2026-10-22, menu bar app; wiki `components/airbar.md`).
+- Reference repo: `~/geek/iptv` (wiki `components/iptv-app.md`). Past runs: iptv (2026-07-18), airbar (2026-10-22, menu bar app; abandoned and deleted 2026-10-23).
 - Toolchain check: `swift --version`, `xcodebuild -version` (full Xcode or Command Line Tools only? see the SwiftLint gotcha).
 - Scaffold: `swift package init --type executable --name {{repo}}`. Then, before the first commit:
   - Set the first line of `Package.swift` to `// swift-tools-version: 6.0`. The tool writes the local toolchain's version (6.4 on Xcode 27.1), and the `macos-latest` runner had 6.3.3, so CI failed with "using Swift tools version 6.4.0 but the installed version is 6.3.3".
@@ -16,7 +16,7 @@ Each profile covers: toolchain check, scaffold (plus fixes needed before the fir
 - Gotchas: in macOS CI, `brew untap aws/tap || true` before `brew install` if the runner's tap breaks installs (already in `ci-swift.yml`). SwiftLint needs full Xcode.app (see `{{local_caveats}}`).
 - Placeholders: `{{test_hint}}` = `swift build / swift run walkthrough`; `{{local_check_cmd}}` = `swift build` and `swiftformat --lint .`; `{{ci_steps}}` = `build, lint, format check, test`; `{{setup_commands}}` = `brew install swiftlint swiftformat pre-commit` then `pre-commit install`; `{{tools}}` = `swiftlint`/`swiftformat`; `{{config_files}}` = `.swiftlint.yml` / `.swiftformat`.
 - `{{style_rules}}`: no force unwrapping (`!`), force casting (`as!`), or `try!` in non-test code.
-- Menu bar apps (airbar): the style reference was oMLX, a native SwiftUI status-item app; plan the product around `MenuBarExtra`/`NSStatusItem` + popover, Keychain for tokens, Swift Charts for graphs.
+- Menu bar apps (airbar, deleted): the style reference was oMLX, a native SwiftUI status-item app; plan the product around `MenuBarExtra`/`NSStatusItem` + popover, Keychain for tokens, Swift Charts for graphs.
 - `{{local_caveats}}` (iptv; still worth documenting for contributors, although this Mac now has full Xcode 27.1 and the SwiftLint hook works locally): with only Xcode Command Line Tools (no full Xcode), `swiftlint` crashes with a SourceKit loading error; use `SKIP=swiftlint git commit ...` and rely on CI. `swiftformat` is unaffected.
 
 ## Python (uv only, never pip)
