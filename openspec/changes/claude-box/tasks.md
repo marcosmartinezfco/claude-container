@@ -1,43 +1,64 @@
-## 1. Prerequisites
+## 1. Go/no-go spike
 
-- [ ] 1.1 Find out whether herdr-core has a Linux build and how it is installed. Check: a documented download or install command for linux/arm64.
-- [ ] 1.2 Install the `devcontainer` CLI on the Mac. Check: `devcontainer --version` prints a version.
-- [ ] 1.3 Create a fine-grained GitHub token for the box (contents + pull requests on the chosen repos) and store it in `.devcontainer/.env` as `GH_TOKEN`; add `.devcontainer/.env` to `.gitignore`. Check: `git check-ignore .devcontainer/.env` prints the path.
+- [ ] 1.1 Find a Linux arm64 herdr-core build and its install method; confirm `hc` runs without systemd and `hc connect` works over SSH. Check: `hc --version` prints 0.1.x inside a throwaway Debian arm64 container. If no build exists, stop and revise the design.
+- [ ] 1.2 Prove the firewall and privilege drop on Docker Desktop arm64: iptables, ip6tables and ipset rules apply, then `setpriv` leaves no capabilities. Check: in a throwaway container, `curl https://api.anthropic.com` works, `curl http://host.docker.internal` fails, and `grep CapEff /proc/self/status` is all zeros for the dropped process.
+- [ ] 1.3 Check whether the herdr iPhone app accepts a custom SSH port. Check: answer recorded in design.md (port 2222 directly, or `tailscale serve` 22→2222).
 
-## 2. Image
+## 2. Prerequisites on the Mac
 
-- [ ] 2.1 Write `.devcontainer/Dockerfile`: Debian slim, non-root user named like the Mac user, Claude Code, OpenSpec, uv, fish, gh, sops, git, openssh-server, Tailscale, herdr-core. Check: `docker build` succeeds and every tool runs with `--version` in the image.
-- [ ] 2.2 Write `.devcontainer/managed-settings.json` (bypassPermissions plus deny rules for force-push, push to `main`, `rm -rf /`) and copy it to `/etc/claude-code/` in the image. Check: the file is present in the built image.
-- [ ] 2.3 Add hardened sshd config (keys only, no root, `AllowUsers`) and `.devcontainer/authorized_keys` with the `herdr-mobile` key (with `from=`) and the Mac's key. Check: `sshd -t` passes in the image.
+- [ ] 2.1 Install the `devcontainer` CLI. Check: `devcontainer --version` prints a version.
+- [ ] 2.2 Docker Desktop "Start when you sign in" on; file sharing includes `~/geek`, `~/wiki`, `~/.claude`, `~/.config/claude-box`. Check: settings show both.
+- [ ] 2.3 `sudo pmset -c sleep 0`. Check: `pmset -g custom` shows `sleep 0` on AC.
+- [ ] 2.4 Create the fine-grained GitHub token (selected repos, not terraform/tailscale; Contents + Pull requests; no Workflows/Administration) at `~/.config/claude-box/gh_token`, mode 0600. Check: `stat -f %Lp ~/.config/claude-box/gh_token` prints 600.
+- [ ] 2.5 Set global `core.hooksPath` to a folder outside `~/geek` and `~/wiki`. Check: `git config --global core.hooksPath` prints that path.
 
-## 3. Container
+## 3. Image
 
-- [ ] 3.1 Write `.devcontainer/devcontainer.json`: home named volume, Tailscale state volume, read-only mounts of `~/.claude/CLAUDE.md`, `settings.json`, `agents/`, `skills/`, read-write `~/geek` and `~/wiki` at their Mac paths, `.env`, git identity, `--restart unless-stopped`. No `$HOME`, no Docker socket. Check: `devcontainer up` starts `claude-box`.
-- [ ] 3.2 Write the entrypoint: start sshd, `tailscaled --tun=userspace-networking`, herdr-core; stay running. Check: `docker exec claude-box pgrep -l 'sshd|tailscaled'` shows both.
-- [ ] 3.3 Log Claude in inside the box. Check: `claude -p "say ok"` replies in the box.
+- [ ] 3.1 Write `.devcontainer/Dockerfile`: Debian slim by digest, workload user named like the Mac user, Claude Code pinned, OpenSpec, uv, fish, gh, git, openssh-server, Tailscale, herdr-core seed, tini; no sudo; strip setuid; arch via `dpkg --print-architecture`; checksums verified. Check: `docker build` succeeds; `find / -xdev -perm /6000 -type f` in the image returns nothing.
+- [ ] 3.2 Write the firewall script (Anthropic pattern, IPv6 too, allowlist, blocked gateway/RFC1918, periodic refresh, fail closed). Check: `shellcheck` passes.
+- [ ] 3.3 Write the entrypoint and supervisor: firewall as root, then `setpriv` drop; start tailscaled (own user), sshd on 2222 and herdr-core as the workload user; restart on exit; log to stdout. Check: `docker logs claude-box` shows all three started.
+- [ ] 3.4 Write `managed-settings.json` (bypass mode, deny rules) and the box `CLAUDE.md` addendum; copy to `/etc/claude-code/`. Check: files present and root-owned in the image.
+- [ ] 3.5 Write sshd config (keys only, no forwarding, `UsePAM no`, `AllowUsers`, root-owned `AuthorizedKeysFile /etc/ssh/authorized_keys/%u`) and `authorized_keys` with the `herdr-mobile` key (`from=` IPv4 + IPv6) and the Mac's key. Check: `sshd -t` passes in the image.
 
-## 4. Verify isolation
+## 4. Container
 
-- [ ] 4.1 Writes outside mounts. Check: `touch ~/should-not-exist` in the box leaves nothing in the Mac's home.
-- [ ] 4.2 Read-only config. Check: writing to `~/.claude/settings.json` in the box fails with "Read-only file system".
-- [ ] 4.3 No Docker socket, no AWS credentials. Check: `ls /var/run/docker.sock ~/.aws` fails in the box.
-- [ ] 4.4 Project config loads at Mac paths. Check: Claude started in `/Users/<user>/geek/derivada` in the box lists derivada's agents (`lesson-builder`).
-- [ ] 4.5 Guardrails hold. Check: in a scratch repo whose `.claude/settings.json` allows it, Claude in the box is denied `git push --force`.
-- [ ] 4.6 No prompts. Check: Claude runs a shell command in the box without asking.
-- [ ] 4.7 Rebuild keeps state. Check: after `devcontainer up --remove-existing-container`, Claude is still logged in and Tailscale still connected.
-- [ ] 4.8 Mac untouched. Check: `git -C ~/.claude/skills status` is clean and Claude on the Mac starts normally.
+- [ ] 4.1 Write `.devcontainer/compose.yaml`: `cap_drop: ALL` + minimal `cap_add`, `no-new-privileges`, `read_only` + tmpfs, pids/mem/cpu limits, `restart: unless-stopped`, healthcheck, named volumes `claude-box-home`, `claude-box-tailscale`, `claude-box-ssh-hostkeys`, token file at `/run/secrets/gh_token`, `~/.claude` read-only at `/etc/claude-global`, selected repos only (until 7.1). Check: `docker compose config` is valid and lists no `docker.sock` and no `$HOME` mount.
+- [ ] 4.2 Write `.devcontainer/devcontainer.json` (`dockerComposeFile`, `overrideCommand: false`, no features). Check: `devcontainer up` starts `claude-box` and `docker inspect -f '{{.State.Health.Status}}' claude-box` prints `healthy`.
+- [ ] 4.3 Write the overlay generator: for each mounted repo, create missing overlay paths on the Mac and emit read-only mounts for `.git/hooks`, `.git/config`, `.claude`, `.vscode`, `.envrc`, `.pre-commit-config.yaml`, `.devcontainer`, plus `~/wiki/.obsidian`. Check: generated compose override lists them all.
+- [ ] 4.4 Log Claude in interactively (`docker exec -it claude-box claude`). Check: `claude -p "say ok"` replies in the box.
 
-## 5. Network and herdr
+## 5. Verify isolation
 
-- [ ] 5.1 Join the tailnet as `claude-box` (`tailscale up --hostname claude-box`). Check: `tailscale status` on the Mac lists `claude-box`.
-- [ ] 5.2 Disable key expiry for `claude-box` in `terraform/workspaces/tailscale`. Check: `tofu plan` shows no changes after apply.
-- [ ] 5.3 PR to the `tailscale` repo: host `claude-box`, rules `iphone`/`mac` → `claude-box:22`, tests denying `claude-box` → `mac:22`, `iphone:22`. Check: the policy test workflow passes, then apply on merge.
-- [ ] 5.4 Check no Mac ports belong to the box. Check: `lsof -iTCP -sTCP:LISTEN` on the Mac shows nothing new.
-- [ ] 5.5 Password login refused. Check: `ssh -o PreferredAuthentications=password claude-box` is refused.
-- [ ] 5.6 Add `claude-box` as a machine in herdr on the Mac. Check: a space on `claude-box` starts Claude and shows its status.
-- [ ] 5.7 Add `claude-box` in the herdr iPhone app. Check: start an agent from the phone, close the app, reopen: the agent is still running.
+- [ ] 5.1 Capabilities and privileges. Check: over SSH, `CapEff` is all zeros; `which sudo` empty; writing to `/etc` fails.
+- [ ] 5.2 Egress. Check: Anthropic API works; `host.docker.internal:27124`, the Mac's LAN IP on 22, 192.168.50.1 and a random domain all fail; IPv6 to a public host fails.
+- [ ] 5.3 Mounts. Check: `touch ~/should-not-exist` in the box leaves nothing on the Mac; writing the global `settings.json`, a repo's `.git/hooks/pre-commit`, this repo's `.devcontainer/compose.yaml` and `~/wiki/.obsidian/plugins/x` all fail; editing a wiki note succeeds.
+- [ ] 5.4 Token. Check: `env | grep -i gh_` and `docker inspect claude-box` show no token; pushing a branch to an allowed repo works; pushing to `terraform` is refused.
+- [ ] 5.5 Guardrails. Check: in a scratch repo whose `.claude/settings.json` allows `git push --force`, Claude in the box is denied; record whether deny rules apply under bypass mode.
+- [ ] 5.6 Project config at Mac paths. Check: Claude started in the box in `~/geek/derivada` lists `lesson-builder`.
+- [ ] 5.7 Rebuild keeps state. Check: after `devcontainer up --remove-existing-container`, Claude is logged in, Tailscale connected, and the SSH host key fingerprint is unchanged.
+- [ ] 5.8 Mac untouched. Check: `git -C ~/.claude/skills status` is clean and Claude on the Mac starts normally.
 
-## 6. Document
+## 6. Network and herdr
 
-- [ ] 6.1 Update the wiki: new `components/claude-box.md`, links from `macbook` and `tailscale`, `index.md`, `log.md`. Check: pages committed and pushed in `~/wiki`.
-- [ ] 6.2 Add a short "claude-box" section to this repo's README (start, rebuild, rollback). Check: section present.
+- [ ] 6.1 Create a one-time, pre-authorized auth key tagged `tag:claude-box`; join on first start (`TS_AUTHKEY` from the Mac shell for that start only). Check: `tailscale status` on the Mac lists `claude-box` with the tag; a restart reconnects without the key.
+- [ ] 6.2 PR to the `tailscale` repo: `tagOwners`, rules `iphone`/`mac` → `tag:claude-box:<port>`, tests accepting those and denying `tag:claude-box` → `mac:22`, `iphone:22`. Check: policy test workflow passes; apply on merge.
+- [ ] 6.3 After the policy applies: password login refused. Check: `ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no claude-box` is refused.
+- [ ] 6.4 No ports on the Mac. Check: `docker port claude-box` prints nothing.
+- [ ] 6.5 Add `Host claude-box` to the Mac's `~/.ssh/config` and add the machine in herdr on the Mac. Check: a space on `claude-box` starts Claude and shows its status.
+- [ ] 6.6 Add `claude-box` in the herdr iPhone app. Check: start an agent from the phone, close the app, reopen: the agent is still running.
+
+## 7. Full workspace
+
+- [ ] 7.1 After `ci-plan-apply` (terraform repo) has removed secrets, switch the mount to all of `~/geek` and regenerate overlays. Check: `find ~/geek -name '.env' -o -name '*.tfvars'` in the box returns nothing.
+
+## 8. Day-2 operations
+
+- [ ] 8.1 Restart behaviour. Check: quit and relaunch Docker Desktop; `docker ps` shows `claude-box` healthy and `ssh claude-box true` works.
+- [ ] 8.2 Upgrades by rebuild (bump pinned versions, `devcontainer up --build`). Check: `claude --version` shows the new version after rebuild.
+- [ ] 8.3 Disk usage. Check: `docker system df -v` lists the three volumes with sizes.
+- [ ] 8.4 Rollback rehearsal on paper: `tailscale logout`, `docker compose down`, `docker volume rm claude-box-home claude-box-tailscale claude-box-ssh-hostkeys`, remove device, revert policy PR, remove Mac-side changes. Check: steps listed in the README.
+
+## 9. Document
+
+- [ ] 9.1 Wiki: new `components/claude-box.md`, links from `macbook` and `tailscale`, `index.md`, `log.md`. Check: committed and pushed in `~/wiki`.
+- [ ] 9.2 README section in this repo: start, stop, rebuild, rollback. Check: section present.
