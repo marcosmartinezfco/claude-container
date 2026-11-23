@@ -1,13 +1,15 @@
 ## Context
 
-Claude runs on the Mac under herdr-core and is driven from the herdr iPhone app, which logs in over SSH (Tailscale, `iphone` → `mac:22` only) and runs `hc connect`. Anything Claude does runs as the Mac user with full access to `$HOME`. Docker Desktop is installed. The tailnet policy lives in the `tailscale` repo; device settings in the OpenTofu workspace `terraform/workspaces/tailscale`. The gh token is in the macOS Keychain; sops uses AWS KMS.
+Claude runs on the Mac under herdr-core (0.1.22) and is driven from the herdr iPhone app, which logs in over SSH (Tailscale, `iphone` → `mac:22` only) and runs `hc connect`. Anything Claude does runs as the Mac user with full access to `$HOME`. Docker Desktop (Apple Silicon) is installed. The tailnet policy lives in the `tailscale` repo. `~/geek` currently holds provider secrets (`terraform/.env`, `*.tfvars`, `dbt/.env`); the terraform repo's `ci-plan-apply` change moves them to CI. GitHub is on the Free plan: private repos have no branch protection.
+
+Three reviews (security, architecture, operations) agreed on the decisions below.
 
 ## Goals / Non-Goals
 
 **Goals:**
-- An always-running container that can only touch `~/geek` and `~/wiki` on the Mac.
-- Reachable from the phone and the Mac through herdr, exactly like the Mac is today.
-- Claude unattended inside, with guardrails a repo cannot loosen.
+- An always-running container that can only touch `~/geek` and `~/wiki` on the Mac, cannot plant code the Mac executes, and cannot reach the Mac, the LAN or arbitrary internet hosts.
+- Reachable from the phone and the Mac through herdr.
+- Claude unattended inside, with guardrails the workload cannot loosen.
 
 **Non-Goals:**
 - Changing the Mac's Claude setup, gists or herdr-core.
@@ -17,39 +19,61 @@ Claude runs on the Mac under herdr-core and is driven from the herdr iPhone app,
 
 ## Decisions
 
-**Dev container spec, run headless.** `.devcontainer/devcontainer.json` + `Dockerfile`, started with the `devcontainer` CLI and `--restart unless-stopped` in `runArgs`. Alternative: plain `compose.yaml`; rejected because the dev container spec is the standard and editors can attach to it too.
+**Compose inside `.devcontainer/`.** `devcontainer.json` uses `dockerComposeFile: compose.yaml` with `overrideCommand: false`, so the image's entrypoint runs. The hardening options are first-class compose keys (`cap_drop`, `cap_add`, `security_opt`, `read_only`, `tmpfs`, `pids_limit`, `mem_limit`, `cpus`, `restart: unless-stopped`, `healthcheck`, named volumes). Started with `devcontainer up` or `docker compose up -d`. No dev container features (they can add capabilities).
 
-**Tailscale inside the box, userspace networking.** `tailscaled --tun=userspace-networking` with state in a named volume; inbound tailnet connections reach the box's local sshd. No `NET_ADMIN`, no `/dev/net/tun`, no published ports. First join is an interactive `tailscale up` login; key expiry is then disabled in the OpenTofu workspace, as for `mac`. Alternative: kernel TUN mode; rejected, it needs extra privileges for no gain here.
+**Image.** Debian slim pinned by digest; architecture from `dpkg --print-architecture`; checksums verified for downloaded binaries; no `curl | sh`. Claude Code pinned, `DISABLE_AUTOUPDATER=1`; updates by rebuild. No sudo, root password locked, setuid/setgid bits stripped. A tiny init (`tini`) plus a supervisor script runs sshd, tailscaled and herdr-core and restarts them.
 
-**OpenSSH in the box, not Tailscale SSH.** herdr authenticates with its own key; mirroring the Mac keeps one model. `sshd` with the Mac's hardening (keys only, no root, `AllowUsers`). `authorized_keys` is committed in `.devcontainer/` (public keys only): the `herdr-mobile` key restricted with `from=` to the iPhone's tailnet addresses, plus the Mac's key for the desktop app.
+**Privileges.** Container level: `cap_drop: ALL`, then `cap_add` only `NET_ADMIN`, `NET_RAW`, `SETUID`, `SETGID` for the entrypoint. The entrypoint runs as root only to apply the firewall, then starts every process with `setpriv --reuid/--regid --init-groups --bounding-set=-all --inh-caps=-all --no-new-privs`, so no running process holds capabilities. `no-new-privileges` is set on the container. Root filesystem read-only; tmpfs for `/tmp`, `/run`, `/run/sshd`, `/var/tmp`.
+- Scope: the workload user has no capabilities, no sudo, no setuid helpers.
 
-**Policy as code.** In the `tailscale` repo: host `claude-box` pinned by IP (repo convention), rules `iphone` and `mac` → `claude-box:22`, tests that `claude-box` is denied to `mac` and `iphone`. Since the policy is default deny, adding no rule with `claude-box` as source contains it.
+**Egress firewall.** Anthropic's reference `init-firewall.sh` pattern: iptables and ip6tables default DROP, an ipset allowlist resolved from domains (Anthropic API, GitHub incl. its meta CIDRs, npm, PyPI, Tailscale control and DERP), DNS only to the resolver, explicit drops for the Docker host gateway, `host.docker.internal` and RFC1918 (incl. 192.168.50.0/24). Re-resolved every few minutes with an atomic `ipset swap`. The entrypoint exits if any rule fails (fail closed).
+- Scope: the box reaches only allowlisted hosts; not the Mac (Obsidian on 27124, sshd on the LAN address), not the LAN.
 
-**Home volume plus read-only overlays.** A named volume holds `/home/<user>` (Claude login, `~/.claude.json`, sessions, history). On top, read-only bind mounts of the Mac's `~/.claude/CLAUDE.md`, `settings.json`, `agents/`, `skills/`. `~/geek` and `~/wiki` are bind-mounted at their Mac absolute paths (`/Users/<user>/...`) so per-project memory and absolute paths match.
-- Scope: `~/geek` and `~/wiki` are writable (both git repos, recoverable); config is read-only so the box cannot rewrite its own rules.
+**Mounts.**
+- `~/geek` and `~/wiki` read-write at their Mac absolute paths, so per-project config and memory paths match. Both are git repos, so changes are recoverable.
+- Read-only nested bind mounts over `.git/hooks`, `.git/config`, `.claude`, `.vscode`, `.envrc`, `.pre-commit-config.yaml`, `.devcontainer` in each repo and over `~/wiki/.obsidian`. Missing paths are created empty on the Mac first, so Docker does not create root-owned ones. Generated per repo by a small script that lists repos under `~/geek`.
+- Global Claude config: the Mac's `~/.claude` directory mounted read-only at `/etc/claude-global`, and `CLAUDE.md`, `settings.json`, `agents/`, `skills/` symlinked into the box user's `~/.claude`. Avoids single-file mounts that go stale when the Mac replaces a file by rename.
+- Never `$HOME`, never the Docker socket.
+- Gate: the `~/geek` mount is added only after `ci-plan-apply` has removed every `.env` and `*.tfvars` secret; until then only selected repos without secrets are mounted.
+- Mac side: global `core.hooksPath` outside shared folders, and diffs are reviewed before Mac tooling runs in a repo the box touched (residual risk: Makefiles, package scripts and source code itself).
 
-**GitHub via a dedicated token.** A fine-grained token limited to the user's repos (contents, pull requests), in `.devcontainer/.env` (gitignored), exported as `GH_TOKEN`. Git identity via `containerEnv`. Scope: push branches and open PRs; branch protection stops merges to `main` where enabled.
+**GitHub token as a read-only file.** Fine-grained token: selected repos (not `terraform`, not `tailscale`), Contents and Pull requests read/write, no Workflows, no Administration, short expiry. Stored on the Mac at `~/.config/claude-box/gh_token` (0600, outside any repo), mounted at `/run/secrets/gh_token`, loaded once with `gh auth login --with-token`; `gh auth setup-git` for pushes. Not an environment variable: env vars show in `docker inspect`, `/proc/*/environ` and every child process.
+- Scope: the agent can read it; it can push branches and open PRs on allowed repos only. Infra repos stay user-push-only, which is the only protection for `main` on GitHub Free.
 
-**Unattended mode in managed settings.** `/etc/claude-code/managed-settings.json` in the image sets `permissions.defaultMode: bypassPermissions` and deny rules (force-push, `git push` to `main`, `rm -rf /`). Managed settings outrank user and project settings, so a repo cannot override them.
+**Guardrails in managed settings.** `/etc/claude-code/managed-settings.json` (root-owned, read-only filesystem) sets bypass-permissions mode and deny rules; user and project settings cannot override it. Bash deny rules are advisory (pattern matches are easy to bypass); real enforcement is the token scope, the firewall and the read-only overlays. Whether deny rules apply under bypass mode is verified in tasks.
 
-**herdr-core installed in the image, pinned.** Same version as the Mac (0.1.21) if a Linux build is available; otherwise let the herdr app install it over SSH on first connect.
+**Box-only instructions.** A managed `CLAUDE.md` addendum (path verified in tasks): no Obsidian MCP, so the wiki is edited as files and committed with git; no sops, AWS or Kubernetes; no interactive forms, write questions into the output; push only to allowed repos.
+
+**Tailscale.** `tailscaled --tun=userspace-networking` as a dedicated non-root user, state in a named volume, socket not accessible to the workload user. Joined once with a one-time, pre-authorized, tagged auth key (`tag:claude-box`) passed on the first start only. Tagged devices are not owned by the user login, so no current or future user-based rule grants them access.
+- Policy in the `tailscale` repo: `tagOwners` for `tag:claude-box`; `iphone` and `mac` → `tag:claude-box:2222`; no rule with the tag as source; tests asserting accepts and denies.
+- Scope: a stolen node key gives only an identity that can reach nothing.
+
+**SSH.** OpenSSH as the workload user on port 2222 (no root needed, compatible with no capabilities), `UsePAM no`, keys only, `AllowUsers`, no TCP, agent or X11 forwarding, `PermitTunnel no`. `AuthorizedKeysFile /etc/ssh/authorized_keys/%u`, root-owned, copied in at build: the `herdr-mobile` key with `from=` the iPhone's IPv4 and IPv6 tailnet addresses, and the Mac's key. Host keys in their own named volume.
+
+**herdr-core.** The app does not install the core over SSH; the image seeds `hc` into `~/.local/bin` on the home volume if missing, and its state stays in `~/.local/state/herdr-core` on the same volume, so the app may upgrade it and rebuilds do not trigger re-pairing. Pinned to the Mac's generation (0.1.22). Started by the supervisor, independent of SSH sessions; `hc connect` over SSH attaches to it.
+
+**Named volumes.** `claude-box-home`, `claude-box-tailscale`, `claude-box-ssh-hostkeys`, with fixed names so rebuilds reuse them.
 
 ## Risks / Trade-offs
 
-- [Mac `settings.json` has Mac-only hooks (gist sync)] → They only fire when Claude edits `settings.json`/`CLAUDE.md`, which are read-only in the box. Verify no hook errors on start.
-- [Deny rules may not apply in bypass mode] → Verify in tasks; fall back to a PreToolUse hook in managed settings if they don't.
-- [No Obsidian MCP in the box] → Wiki skills edit `~/wiki` files and use git directly. Reaching Obsidian would need a path back to the Mac, which this design avoids.
-- [Docker Desktop file sharing is slower on large repos] → Measure on the largest repo; acceptable for agent work.
-- [Box and Mac edit the same repo at once] → Convention: one agent per repo at a time.
-- [Pinned tailnet IP changes if the box re-registers] → Fails closed; update the IP in the policy repo.
-- [Mac sleeps] → Same constraint as today (see wiki `macbook`).
+- [herdr-core may have no Linux arm64 build] → Go/no-go spike first; without it the herdr design changes.
+- [iptables/ipset behaviour in Docker Desktop's VM on arm64] → Spike first; fall back to iptables-legacy.
+- [Allowlist IPs rotate (CDNs)] → Periodic re-resolve; GitHub meta CIDRs.
+- [herdr app may not support a custom SSH port] → Use `tailscale serve` to expose 22 on the tailnet mapped to 2222 (verify in userspace mode).
+- [Deny rules may not apply in bypass mode] → Verify; rely on container and token controls regardless.
+- [Read-only `.git/config` blocks `git remote add` in the box] → Accepted; commits, branches and pushes still work.
+- [Source code itself can carry malicious changes] → Review diffs before running anything on the Mac.
+- [Docker Desktop file sharing is slower on large repos] → Accepted for agent work.
+- [Box and Mac edit the same repo at once] → One agent per repo at a time.
+- [Mac sleeps or reboots] → `pmset -c sleep 0`; Docker Desktop starts at login; FileVault means the box returns only after login.
 
 ## Migration Plan
 
-Additive: build and start the box, join the tailnet, merge the policy PR, add the machine in herdr. Rollback: `docker rm -f claude-box`, delete its volumes, remove the device in the console, revert the policy PR. The Mac is untouched throughout.
+Additive. Spike, build, start with selected repos, join the tailnet, merge the policy PR, add the machine in herdr; switch to all of `~/geek` once `ci-plan-apply` lands. Rollback: `tailscale logout` in the box, `docker compose down`, `docker volume rm claude-box-home claude-box-tailscale claude-box-ssh-hostkeys`, remove the device in the console, revert the policy PR, remove the Mac-side changes listed in the proposal.
 
 ## Open Questions
 
-- Does herdr-core ship a Linux build, and does it run without systemd (started from the entrypoint)?
-- Can the herdr iPhone app add `claude-box` with an existing key, or does it need to install one on first login?
-- Which repos should the GitHub token cover: all, or a list?
+- Linux arm64 herdr-core build and install method.
+- Does the herdr iPhone app accept a custom port, and can it use a pre-seeded key?
+- Managed `CLAUDE.md` path and whether deny rules apply under bypass mode.
+- Exact list of repos for the GitHub token.
