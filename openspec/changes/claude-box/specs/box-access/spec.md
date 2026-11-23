@@ -1,41 +1,56 @@
 ## ADDED Requirements
 
-### Requirement: Own tailnet device
-The box SHALL join the tailnet as its own device named `claude-box`. The Mac MUST NOT publish any port for it.
+### Requirement: Own tagged tailnet device
+The box SHALL join the tailnet as a device named `claude-box` tagged `tag:claude-box`, using a one-time pre-authorized auth key supplied only for the first start. `tailscaled` SHALL run as a dedicated non-root user whose socket the workload user cannot use. The Mac MUST NOT publish any port for the box.
 
 #### Scenario: Box on the tailnet
 - **WHEN** the box is running
-- **THEN** `tailscale status` on the Mac lists `claude-box` with its own tailnet address
+- **THEN** `tailscale status` on the Mac lists `claude-box` with tag `tag:claude-box`
 
 #### Scenario: Nothing published on the Mac
-- **WHEN** listening ports on the Mac are listed
-- **THEN** none belong to the box
+- **WHEN** `docker port claude-box` runs on the Mac
+- **THEN** it prints nothing
+
+#### Scenario: Auth key not kept
+- **WHEN** the box restarts after the first join
+- **THEN** it reconnects from its state volume without an auth key
 
 ### Requirement: Access policy as code
-The rules for `claude-box` SHALL be added to `policy.hujson` in the `tailscale` repo, with policy tests. Only `iphone` and `mac` SHALL reach `claude-box`, only on port 22. `claude-box` MUST NOT be able to open connections to any other tailnet device.
+Rules for `tag:claude-box` SHALL be added to `policy.hujson` in the `tailscale` repo with tests. Only `iphone` and `mac` SHALL reach the box, only on its SSH port. The box MUST NOT be able to open connections to any tailnet device. Tests SHALL assert both the accepted and the denied directions.
 
 #### Scenario: Phone and Mac reach the box
 - **WHEN** the policy tests run
-- **THEN** `iphone` and `mac` are accepted on `claude-box:22`
+- **THEN** `iphone` and `mac` are accepted on the box's SSH port
 
 #### Scenario: Box is contained
 - **WHEN** the policy tests run
-- **THEN** `claude-box` is denied to `mac:22` and `iphone:22`
+- **THEN** `tag:claude-box` is denied to `mac:22` and `iphone:22`
 
-### Requirement: SSH login for herdr
-The box SHALL accept SSH logins with keys only (no passwords, no root), matching the Mac's hardening, so the herdr app can log in and run `hc connect`.
+### Requirement: Unprivileged SSH for herdr
+The box SHALL run sshd as the workload user on port 2222 with keys only, no forwarding, and a root-owned authorized keys file outside the home volume holding the `herdr-mobile` key (restricted with `from=` to the iPhone's IPv4 and IPv6 tailnet addresses) and the Mac's key. Host keys SHALL persist across rebuilds.
 
 #### Scenario: Herdr from the phone
-- **WHEN** the herdr iPhone app adds `claude-box` and connects
+- **WHEN** the herdr iPhone app connects to `claude-box`
 - **THEN** it can start an agent in the box and see its status
 
 #### Scenario: Password refused
-- **WHEN** an SSH client tries password authentication to `claude-box`
+- **WHEN** `ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no claude-box` runs
 - **THEN** the login is refused
 
+#### Scenario: Box cannot add keys
+- **WHEN** the workload user writes to the authorized keys file
+- **THEN** the write fails
+
 ### Requirement: Agents survive disconnects
-Agents started through herdr-core in the box SHALL keep running when the herdr client disconnects.
+herdr-core SHALL run in the box independently of SSH sessions, and agents started through it SHALL keep running when the herdr client disconnects.
 
 #### Scenario: Phone disconnects
 - **WHEN** an agent is running in the box and the phone app is closed
 - **THEN** the agent keeps running and is still there when the phone reconnects
+
+### Requirement: Comes back after restarts
+The box SHALL restart automatically when Docker Desktop starts, and report health through a container health check covering sshd, tailscaled and herdr-core.
+
+#### Scenario: Docker Desktop restart
+- **WHEN** Docker Desktop is quit and started again
+- **THEN** the box is running and healthy, and `ssh claude-box true` succeeds from the Mac
