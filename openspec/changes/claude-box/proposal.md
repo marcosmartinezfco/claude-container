@@ -6,7 +6,8 @@ Claude runs unattended on the Mac, driven from the phone via herdr. A mistake ca
 
 - Add a `.devcontainer/` (Dockerfile, `devcontainer.json`, `managed-settings.json`) defining `claude-box`.
 - Image ships Claude Code, OpenSpec, uv, fish, gh, sops, git, herdr-core and Tailscale.
-- Mounts: `~/geek` (same path) and `~/wiki` read-write; global `~/.claude` config (CLAUDE.md, settings.json, agents, skills) read-only; gh and sops credentials read-only. Never `$HOME` or the Docker socket.
+- Mounts: `~/geek` (same path) and `~/wiki` read-write; global `~/.claude` config (CLAUDE.md, settings.json, agents, skills) read-only. Never `$HOME` or the Docker socket.
+- GitHub access through a fine-grained token dedicated to the box, from an uncommitted env file. No cloud (AWS/KMS) credentials, so sops decryption is not available in the box.
 - A writable named volume holds the box's own `~/.claude` state (login, sessions) so rebuilds keep it.
 - Claude runs with `--dangerously-skip-permissions` inside the box only; managed settings enforce rules no repo can override.
 - The box joins the tailnet as `claude-box` and runs a key-only sshd, mirroring the Mac's hardening. Rules in the `tailscale` repo's `policy.hujson` allow only `iphone` and `mac` in on port 22 and block the box from reaching other tailnet devices. No ports are published on the Mac.

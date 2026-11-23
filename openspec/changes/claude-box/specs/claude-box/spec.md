@@ -12,7 +12,15 @@ The repository SHALL define `claude-box` as a dev container under `.devcontainer
 - **THEN** it prints the Mac username and the user is not root
 
 ### Requirement: Mac filesystem exposure
-The box SHALL see only these Mac paths: `~/geek` (read-write, mounted at the same absolute path), `~/wiki` (read-write, same path), the global Claude config files `~/.claude/CLAUDE.md`, `~/.claude/settings.json`, `~/.claude/agents/` and `~/.claude/skills/` (read-only), and the gh and sops credentials (read-only). It MUST NOT mount `$HOME` or the Docker socket.
+The box SHALL see only these Mac paths: `~/geek` (read-write, mounted at the same absolute path), `~/wiki` (read-write, same path), and the global Claude config files `~/.claude/CLAUDE.md`, `~/.claude/settings.json`, `~/.claude/agents/` and `~/.claude/skills/` (read-only). It MUST NOT mount `$HOME` or the Docker socket.
+
+#### Scenario: GitHub access
+- **WHEN** `gh auth status` runs in the box
+- **THEN** it is authenticated with a token dedicated to the box, supplied from an uncommitted env file, not the Mac's Keychain token
+
+#### Scenario: No cloud credentials
+- **WHEN** a process in the box looks for AWS credentials
+- **THEN** none are present
 
 #### Scenario: Write outside the mounts
 - **WHEN** a process in the box deletes or creates files outside the mounted paths
