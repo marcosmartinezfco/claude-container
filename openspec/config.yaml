@@ -1,0 +1,17 @@
+schema: spec-driven
+
+context: |
+  claude-skills: Marcos's personal Claude Code setup. Today it holds the global skills
+  (cloned at ~/.claude/skills on the Mac); it is growing to hold the claude-box dev container.
+  Mac: always-on MacBook, fish, uv, Docker Desktop, herdr-core (agents driven from the herdr
+  iPhone app over SSH). Network: Tailscale tailnet; its policy is code in the separate
+  `tailscale` repo (policy.hujson, applied by CI). Knowledge base: ~/wiki (components/macbook.md,
+  components/tailscale.md). Conventional commits; never commit secrets.
+
+rules:
+  proposal:
+    - Say what changes on the Mac, if anything, and how to undo it.
+  design:
+    - For every credential or mount, state its scope and what it can reach.
+  tasks:
+    - Every task ends with a check that proves it worked (a command and its expected result).
