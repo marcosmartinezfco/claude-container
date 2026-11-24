@@ -1,8 +1,8 @@
 ## 1. Go/no-go spike
 
-- [ ] 1.1 Find a Linux arm64 herdr-core build and its install method; confirm `hc` runs without systemd and `hc connect` works over SSH. Check: `hc --version` prints 0.1.x inside a throwaway Debian arm64 container. If no build exists, stop and revise the design.
-- [ ] 1.2 Prove the firewall and privilege drop on Docker Desktop arm64: iptables, ip6tables and ipset rules apply, then `setpriv` leaves no capabilities. Check: in a throwaway container, `curl https://api.anthropic.com` works, `curl http://host.docker.internal` fails, and `grep CapEff /proc/self/status` is all zeros for the dropped process.
-- [ ] 1.3 Check whether the herdr iPhone app accepts a custom SSH port. Check: answer recorded in design.md (port 2222 directly, or `tailscale serve` 22→2222).
+- [x] 1.1 Find a Linux arm64 herdr-core build and its install method. Done 2026-11-24: `releases.herdr.dev/core/latest.json` lists `linux-aarch64` for 0.1.22 (generation 1); installed with `releases.herdr.dev/core/install.sh` (`HC_VERSION`, `HC_INSTALL_DIR`, sha256 checked). Running it without systemd and `hc connect` over SSH are checked in 3.3 and 6.4.
+- [x] 1.2 Prove the firewall and privilege drop on Docker Desktop arm64 (done 2026-11-24, Docker 29.5.2, trixie-slim; caps NET_ADMIN, NET_RAW, SETUID, SETGID, SETPCAP; results in design.md): iptables, ip6tables and ipset rules apply, then `setpriv` leaves no capabilities. Check: in a throwaway container, `curl https://api.anthropic.com` works, `curl http://host.docker.internal` fails, and `grep CapEff /proc/self/status` is all zeros for the dropped process.
+- [x] 1.3 SSH port: moot. A non-root process binds port 22 in a container with `--cap-drop ALL` and no-new-privileges (verified 2026-11-24), so sshd listens on 22 and neither app needs a custom port.
 
 ## 2. Prerequisites on the Mac
 
@@ -16,7 +16,7 @@
 
 - [ ] 3.1 Write `.devcontainer/Dockerfile`: Debian slim by digest, workload user named like the Mac user, Claude Code pinned, OpenSpec, uv, fish, gh, git, openssh-server, Tailscale, herdr-core seed, tini; no sudo; strip setuid; arch via `dpkg --print-architecture`; checksums verified. Check: `docker build` succeeds; `find / -xdev -perm /6000 -type f` in the image returns nothing.
 - [ ] 3.2 Write the firewall script (Anthropic pattern, IPv6 too, allowlist, blocked gateway/RFC1918, periodic refresh, fail closed). Check: `shellcheck` passes.
-- [ ] 3.3 Write the entrypoint and supervisor: firewall as root, then `setpriv` drop; start tailscaled (own user), sshd on 2222 and herdr-core as the workload user; restart on exit; log to stdout. Check: `docker logs claude-box` shows all three started.
+- [ ] 3.3 Write the entrypoint and supervisor: firewall as root, then `setpriv` drop; start tailscaled (own user), sshd on 22 (`sysctls: net.ipv4.ip_unprivileged_port_start: 22`) and herdr-core (`hc server start`) as the workload user; a root refresher re-resolves the allowlist every 10 min; restart on exit; log to stdout. Check: `docker logs claude-box` shows all three started.
 - [ ] 3.4 Write `managed-settings.json` (bypass mode, deny rules) and the box `CLAUDE.md` addendum; copy to `/etc/claude-code/`. Check: files present and root-owned in the image.
 - [ ] 3.5 Write sshd config (keys only, no forwarding, `UsePAM no`, `AllowUsers`, root-owned `AuthorizedKeysFile /etc/ssh/authorized_keys/%u`) and `authorized_keys` with the `herdr-mobile` key (`from=` IPv4 + IPv6) and the Mac's key. Check: `sshd -t` passes in the image.
 
@@ -41,7 +41,7 @@
 ## 6. Network and herdr
 
 - [ ] 6.1 Create a one-time, pre-authorized auth key tagged `tag:claude-box`; join on first start (`TS_AUTHKEY` from the Mac shell for that start only). Check: `tailscale status` on the Mac lists `claude-box` with the tag; a restart reconnects without the key.
-- [ ] 6.2 PR to the `tailscale` repo: `tagOwners`, rules `iphone`/`mac` → `tag:claude-box:<port>`, tests accepting those and denying `tag:claude-box` → `mac:22`, `iphone:22`. Check: policy test workflow passes; apply on merge.
+- [ ] 6.2 PR to the `tailscale` repo: `tagOwners`, rules `iphone`/`mac` → `tag:claude-box:22`, tests accepting those and denying `tag:claude-box` → `mac:22`, `iphone:22`. Check: policy test workflow passes; apply on merge.
 - [ ] 6.3 After the policy applies: password login refused. Check: `ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no claude-box` is refused.
 - [ ] 6.4 No ports on the Mac. Check: `docker port claude-box` prints nothing.
 - [ ] 6.5 Add `Host claude-box` to the Mac's `~/.ssh/config` and add the machine in herdr on the Mac. Check: a space on `claude-box` starts Claude and shows its status.
@@ -49,7 +49,7 @@
 
 ## 7. Full workspace
 
-- [ ] 7.1 After `ci-plan-apply` (terraform repo) has removed secrets, switch the mount to all of `~/geek` and regenerate overlays. Check: `find ~/geek -name '.env' -o -name '*.tfvars'` in the box returns nothing.
+- [ ] 7.1 After `ci-plan-apply` (terraform repo, archived 2026-11-23) removed its secrets and `dbt/.env` (AWS + Nessie, the last secret file in `~/geek`) is moved out of the tree or masked with an empty read-only overlay, switch the mount to all of `~/geek` and regenerate overlays. Check: `find ~/geek -name '.env' -o -name '*.tfvars'` in the box returns nothing.
 
 ## 8. Day-2 operations
 

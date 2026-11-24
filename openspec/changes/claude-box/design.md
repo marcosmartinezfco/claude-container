@@ -23,10 +23,18 @@ Three reviews (security, architecture, operations) agreed on the decisions below
 
 **Image.** Debian slim pinned by digest; architecture from `dpkg --print-architecture`; checksums verified for downloaded binaries; no `curl | sh`. Claude Code pinned, `DISABLE_AUTOUPDATER=1`; updates by rebuild. No sudo, root password locked, setuid/setgid bits stripped. A tiny init (`tini`) plus a supervisor script runs sshd, tailscaled and herdr-core and restarts them.
 
-**Privileges.** Container level: `cap_drop: ALL`, then `cap_add` only `NET_ADMIN`, `NET_RAW`, `SETUID`, `SETGID` for the entrypoint. The entrypoint runs as root only to apply the firewall, then starts every process with `setpriv --reuid/--regid --init-groups --bounding-set=-all --inh-caps=-all --no-new-privs`, so no running process holds capabilities. `no-new-privileges` is set on the container. Root filesystem read-only; tmpfs for `/tmp`, `/run`, `/run/sshd`, `/var/tmp`.
-- Scope: the workload user has no capabilities, no sudo, no setuid helpers.
+**Privileges.** Container level: `cap_drop: ALL`, then `cap_add` only `NET_ADMIN`, `NET_RAW`, `SETUID`, `SETGID`, `SETPCAP` (SETPCAP is needed for `--bounding-set=-all`). The entrypoint runs as root only to apply the firewall and start the firewall refresher, then starts every workload process with `setpriv --reuid=box --regid=box --init-groups --bounding-set=-all --inh-caps=-all --no-new-privs` (fails closed with exit 127 if any option fails). `no-new-privileges` is set on the container. Root filesystem read-only; tmpfs for `/tmp`, `/run`, `/var/tmp`. Setuid/setgid bits stripped at build (Debian trixie-slim ships 11 setuid binaries, e.g. `su`, `passwd`, `mount`). No sudo (unlike Anthropic's reference, which grants `sudo init-firewall.sh` and so lets the workload re-run it).
+- Verified 2026-11-24 on Docker Desktop 29.5.2 arm64: after `setpriv`, `CapEff` and `CapBnd` are 0, `NoNewPrivs: 1`, `iptables -F` is denied; a later `docker exec -u box` shell has `CapEff: 0` (bounding set still lists the net caps, unusable without root and with no-new-privs).
+- Scope: the workload user has no capabilities, no sudo, no setuid helpers. Only `docker exec -u root` from the Mac gets the net caps.
 
-**Egress firewall.** Anthropic's reference `init-firewall.sh` pattern: iptables and ip6tables default DROP, an ipset allowlist resolved from domains (Anthropic API, GitHub incl. its meta CIDRs, npm, PyPI, Tailscale control and DERP), DNS only to the resolver, explicit drops for the Docker host gateway, `host.docker.internal` and RFC1918 (incl. 192.168.50.0/24). Re-resolved every few minutes with an atomic `ipset swap`. The entrypoint exits if any rule fails (fail closed).
+**Egress firewall.** Own script, informed by Anthropic's reference `init-firewall.sh` but without its holes (it allows UDP 53 to any resolver, TCP 22 to any host, and the whole host /24, and has no IPv6 rules):
+- iptables and ip6tables: default DROP on INPUT/OUTPUT/FORWARD, then explicit REJECT; loopback allowed; ESTABLISHED,RELATED allowed.
+- DNS only to Docker's embedded resolver `127.0.0.11` (keep Docker's nat rules for it), not to arbitrary resolvers.
+- ipset `allowed` (hash:net) from: GitHub meta CIDRs (`api.github.com/meta` `.web/.api/.git`), and A records of `api.anthropic.com`, `statsig.anthropic.com`, `sentry.io`, `registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`, `github.com` CDNs as needed, Tailscale (see below).
+- Explicit REJECT for `host.docker.internal` and `gateway.docker.internal` (resolved at start; 192.168.65.254 on this Mac), 192.168.65.0/24, RFC1918 (incl. the LAN 192.168.50.0/24).
+- A root refresher loop re-resolves every 10 minutes and swaps the set atomically (`ipset swap`); it is the only process keeping capabilities, started before the drop, and the workload user cannot signal or trace it.
+- The entrypoint exits if any rule fails (fail closed); start-up checks: `https://example.com` must fail, `https://api.anthropic.com` must succeed.
+- Verified 2026-11-24: iptables 1.8.11 (nf_tables), ipset and ip6tables work on Docker Desktop arm64; an allowlisted IP was reachable, `example.com` and `host.docker.internal:27124` were blocked. Containers have only loopback IPv6, ip6tables DROP is still applied.
 - Scope: the box reaches only allowlisted hosts; not the Mac (Obsidian on 27124, sshd on the LAN address), not the LAN.
 
 **Mounts.**
@@ -44,13 +52,15 @@ Three reviews (security, architecture, operations) agreed on the decisions below
 
 **Box-only instructions.** A managed `CLAUDE.md` addendum (path verified in tasks): no Obsidian MCP, so the wiki is edited as files and committed with git; no sops, AWS or Kubernetes; no interactive forms, write questions into the output; push only to allowed repos.
 
-**Tailscale.** `tailscaled --tun=userspace-networking` as a dedicated non-root user, state in a named volume, socket not accessible to the workload user. Joined once with a one-time, pre-authorized, tagged auth key (`tag:claude-box`) passed on the first start only. Tagged devices are not owned by the user login, so no current or future user-based rule grants them access.
-- Policy in the `tailscale` repo: `tagOwners` for `tag:claude-box`; `iphone` and `mac` → `tag:claude-box:2222`; no rule with the tag as source; tests asserting accepts and denies.
+**Tailscale.** `tailscaled --tun=userspace-networking` with `--statedir`/`--socket` on its own volume and directory, as a dedicated non-root user whose socket the workload user cannot open (non-root operation is not in Tailscale's primary docs; verified in the image tasks). Joined once with a one-time, pre-authorized, tagged auth key (`tag:claude-box`) passed on the first start only. Tagged devices are not owned by the user login, so no current or future user-based rule grants them access.
+- Egress: DERP relay only. Allow TCP 443 to `controlplane.tailscale.com`, `login.tailscale.com`, `log.tailscale.com` and the DERP servers listed in the DERP map (`https://login.tailscale.com/derpmap/default`, refreshed with the ipset); no UDP 41641/3478, so no direct peer connections (Tailscale falls back to DERP; slower, fine for SSH). Allowing TCP 443 or UDP to any host, as Tailscale's firewall guide suggests, would defeat the allowlist.
+- Policy in the `tailscale` repo: `tagOwners` for `tag:claude-box`; `iphone` and `mac` → `tag:claude-box:22`; no rule with the tag as source; tests asserting accepts and denies.
 - Scope: a stolen node key gives only an identity that can reach nothing.
 
-**SSH.** OpenSSH as the workload user on port 2222 (no root needed, compatible with no capabilities), `UsePAM no`, keys only, `AllowUsers`, no TCP, agent or X11 forwarding, `PermitTunnel no`. `AuthorizedKeysFile /etc/ssh/authorized_keys/%u`, root-owned, copied in at build: the `herdr-mobile` key with `from=` the iPhone's IPv4 and IPv6 tailnet addresses, and the Mac's key. Host keys in their own named volume.
+**SSH.** OpenSSH running as the workload user on **port 22**: Docker lets non-root processes bind low ports (it sets `net.ipv4.ip_unprivileged_port_start=0`; set explicitly in compose with `sysctls`), verified 2026-11-24 with `--cap-drop ALL` and no-new-privileges. Port 22 means neither the iPhone app nor the Mac app needs a custom port. `UsePAM no`, keys only, `AllowUsers box`, no TCP, agent or X11 forwarding, `PermitTunnel no`, `SetEnv PATH=/home/box/.local/bin:/usr/local/bin:/usr/bin:/bin` so non-interactive sessions find `hc`. `AuthorizedKeysFile /etc/ssh/authorized_keys/%u`, root-owned, copied in at build: the `herdr-mobile` public key (taken from the Mac's `~/.ssh/authorized_keys`) with `from=` the iPhone's IPv4 and IPv6 tailnet addresses, and the Mac's key. The app's first-login key install is therefore not used.
+- Host keys in their own named volume; sshd runs as the workload user, so the agent can read them (it could impersonate the box's SSH server, not reach anything new). Accepted.
 
-**herdr-core.** The app does not install the core over SSH; the image seeds `hc` into `~/.local/bin` on the home volume if missing, and its state stays in `~/.local/state/herdr-core` on the same volume, so the app may upgrade it and rebuilds do not trigger re-pairing. Pinned to the Mac's generation (0.1.22). Started by the supervisor, independent of SSH sessions; `hc connect` over SSH attaches to it.
+**herdr-core.** Linux arm64 build exists (verified 2026-11-24: `releases.herdr.dev/core/latest.json` → 0.1.22, generation 1, targets incl. `linux-aarch64`). Installed by the official script with checksum verification, pinned: `HC_VERSION=0.1.22 HC_INSTALL_DIR=$HOME/.local/bin sh install.sh` into the home volume on first start (it needs only `curl` and `tar`, and links `hc`). The app updates the core within its generation (`app.update_core`), so `hc` must stay on the writable volume, not in the read-only image. State in `~/.local/state/herdr-core/default/` (sockets, `core.json`, `terminals.json`) on the same volume, so rebuilds keep the core identity and do not trigger re-pairing. Started by the supervisor with `hc server start` and watched with `hc server status`, independent of SSH sessions; the app attaches with `ssh claude-box hc connect`. No systemd/logind in the container: the "stops at logout" lingering check reports unknown and does not apply. The Mac app adds it as an ssh-config host (`Host claude-box`); `hc machine add` also accepts `user@host:port`.
 
 **Named volumes.** `claude-box-home`, `claude-box-tailscale`, `claude-box-ssh-hostkeys`, with fixed names so rebuilds reuse them.
 
@@ -73,7 +83,8 @@ Additive. Spike, build, start with selected repos, join the tailnet, merge the p
 
 ## Open Questions
 
-- Linux arm64 herdr-core build and install method.
-- Does the herdr iPhone app accept a custom port, and can it use a pre-seeded key?
+- Does the herdr iPhone app add `claude-box` with the pre-seeded `herdr-mobile` key without trying its first-login key install? (Port is no longer a question: sshd listens on 22.)
+- Does `tailscaled` run cleanly as a dedicated non-root user in userspace mode, and does DERP-only (no UDP) keep SSH usable from the phone?
+- Does `hc server start` stay in the foreground or daemonize? (Supervisor adapts either way.)
 - Managed `CLAUDE.md` path and whether deny rules apply under bypass mode.
 - Exact list of repos for the GitHub token.

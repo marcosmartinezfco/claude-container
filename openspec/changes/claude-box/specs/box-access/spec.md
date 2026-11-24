@@ -27,7 +27,7 @@ Rules for `tag:claude-box` SHALL be added to `policy.hujson` in the `tailscale` 
 - **THEN** `tag:claude-box` is denied to `mac:22` and `iphone:22`
 
 ### Requirement: Unprivileged SSH for herdr
-The box SHALL run sshd as the workload user on port 2222 with keys only, no forwarding, and a root-owned authorized keys file outside the home volume holding the `herdr-mobile` key (restricted with `from=` to the iPhone's IPv4 and IPv6 tailnet addresses) and the Mac's key. Host keys SHALL persist across rebuilds.
+The box SHALL run sshd as the workload user on port 22 (non-root, no capabilities) with keys only, no forwarding, and a root-owned authorized keys file outside the home volume holding the `herdr-mobile` key (restricted with `from=` to the iPhone's IPv4 and IPv6 tailnet addresses) and the Mac's key. Host keys SHALL persist across rebuilds.
 
 #### Scenario: Herdr from the phone
 - **WHEN** the herdr iPhone app connects to `claude-box`
