@@ -97,13 +97,14 @@ ts_join() {
   "${as_ts[@]}" rm -f /run/tailscale/authkey
 }
 (
-  unset_key=${TS_AUTHKEY:-}
+  first=1
   while :; do
     "${as_ts[@]}" env -u TS_AUTHKEY tailscaled --tun=userspace-networking \
       --statedir=/var/lib/tailscale --socket="$TS_SOCK" &
     tspid=$!
-    [ -n "$unset_key" ] && ts_join
-    unset_key="" TS_AUTHKEY=""
+    # ts_join is a no-op unless a key exists and tailscale is still logged out.
+    [ "$first" = 1 ] && ts_join
+    first=0 TS_AUTHKEY=""
     wait "$tspid" || true
     log "tailscaled exited; restarting in 5s"
     sleep 5

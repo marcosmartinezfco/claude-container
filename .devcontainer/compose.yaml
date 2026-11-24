@@ -1,5 +1,5 @@
 # claude-box: start with `docker compose -f .devcontainer/compose.yaml up -d --build`
-# Secrets live on the Mac in ~/.config/claude-box/ (mode 600): gh_token, and ts_authkey for the first
+# Secrets live on the Mac in ~/.config/claude-box/ (mode 600): gh_token, claude_token (`claude setup-token`), and ts_authkey for the first
 # tailnet join only (one-use key; ignored once joined, safe to delete afterwards).
 name: claude-box
 

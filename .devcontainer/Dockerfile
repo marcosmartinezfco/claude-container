@@ -79,7 +79,7 @@ COPY --chown=root:root rootfs/ /
 RUN chmod 0755 /usr/local/sbin/claude-box-entrypoint /usr/local/sbin/claude-box-firewall \
       /usr/local/bin/claude-box-supervisor /usr/local/bin/claude-box-healthcheck \
  && chmod 0755 /etc/ssh/authorized_keys /etc/claude-code \
- && chmod 0644 /etc/ssh/authorized_keys/claude /etc/ssh/sshd_config \
+ && chmod 0644 /etc/ssh/authorized_keys/claude /etc/ssh/sshd_config /etc/profile.d/claude-box.sh /etc/fish/conf.d/claude-box.fish \
       /etc/claude-code/managed-settings.json /etc/claude-code/CLAUDE.md
 HEALTHCHECK --interval=60s --timeout=20s --start-period=60s CMD ["/usr/local/bin/claude-box-healthcheck"]
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/sbin/claude-box-entrypoint"]
