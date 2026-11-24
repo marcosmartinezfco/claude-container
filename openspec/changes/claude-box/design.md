@@ -19,6 +19,8 @@ Three reviews (security, architecture, operations) agreed on the decisions below
 
 ## Decisions
 
+**Runtime: Docker Desktop, not Podman (decided 2026-11-24).** On macOS both run containers in a Linux VM, so the VM is the main boundary either way. Podman's rootless mode adds a user namespace (container root maps to an unprivileged VM user; Docker offers this only as Enhanced Container Isolation in its Business tier), which only matters after a container escape, against a workload that already runs non-root with no capabilities. Docker Desktop is installed, the firewall/setpriv/port-22 spike passed on it, and it restarts the box after a reboot without extra setup (Podman needs `podman machine` at login and Quadlet/systemd for restart policies; host name `host.containers.internal`). The design stays plain compose plus our entrypoint, so moving to Podman later means re-running the spike, not a rewrite.
+
 **Compose inside `.devcontainer/`.** `devcontainer.json` uses `dockerComposeFile: compose.yaml` with `overrideCommand: false`, so the image's entrypoint runs. The hardening options are first-class compose keys (`cap_drop`, `cap_add`, `security_opt`, `read_only`, `tmpfs`, `pids_limit`, `mem_limit`, `cpus`, `restart: unless-stopped`, `healthcheck`, named volumes). Started with `devcontainer up` or `docker compose up -d`. No dev container features (they can add capabilities).
 
 **Image.** Debian slim pinned by digest; architecture from `dpkg --print-architecture`; checksums verified for downloaded binaries; no `curl | sh`. Claude Code pinned, `DISABLE_AUTOUPDATER=1`; updates by rebuild. No sudo, root password locked, setuid/setgid bits stripped. A tiny init (`tini`) plus a supervisor script runs sshd, tailscaled and herdr-core and restarts them.
