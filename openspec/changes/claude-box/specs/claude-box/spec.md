@@ -80,15 +80,15 @@ Paths that the Mac or its tools execute SHALL be read-only in the box: `.git/hoo
 - **THEN** the write fails, while editing a note under `~/wiki` succeeds
 
 ### Requirement: GitHub access through a scoped token file
-The box SHALL authenticate to GitHub with a fine-grained token limited to selected repositories, excluding `terraform` and `tailscale`, without Workflows or administration permissions. The token SHALL be a file mounted read-only at `/run/secrets/gh_token` and loaded with `gh auth login --with-token` at start. It MUST NOT be passed as an environment variable. The box MUST NOT hold cloud (AWS) credentials.
+The box SHALL authenticate to GitHub with a fine-grained token covering all of the owner's repositories, with Contents and Pull requests read/write and without Workflows or administration permissions. Agents MAY push branches and open pull requests on any repo and MUST NOT push to `main` or merge (an AGENTS.md rule, not enforced by GitHub Free). The token SHALL be a file mounted read-only at `/run/secrets/gh_token` and loaded with `gh auth login --with-token` at start. It MUST NOT be passed as an environment variable. The box MUST NOT hold cloud (AWS) credentials.
 
 #### Scenario: Push to an allowed repo
 - **WHEN** Claude pushes a branch to an allowed repo
 - **THEN** the push succeeds
 
-#### Scenario: Infra repos refused
-- **WHEN** Claude pushes to `terraform` or `tailscale`
-- **THEN** GitHub refuses it
+#### Scenario: Workflow files refused
+- **WHEN** Claude pushes a commit that changes a file under `.github/workflows/` in any repo
+- **THEN** GitHub refuses it (the token has no Workflows permission)
 
 #### Scenario: Token not in the environment
 - **WHEN** `env` runs in the box or `docker inspect claude-box` runs on the Mac

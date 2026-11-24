@@ -45,8 +45,9 @@ Three reviews (security, architecture, operations) agreed on the decisions below
 - Gate: the `~/geek` mount is added only after `ci-plan-apply` has removed every `.env` and `*.tfvars` secret; until then only selected repos without secrets are mounted.
 - Mac side: global `core.hooksPath` outside shared folders, and diffs are reviewed before Mac tooling runs in a repo the box touched (residual risk: Makefiles, package scripts and source code itself).
 
-**GitHub token as a read-only file.** Fine-grained token: selected repos (not `terraform`, not `tailscale`), Contents and Pull requests read/write, no Workflows, no Administration, short expiry. Stored on the Mac at `~/.config/claude-box/gh_token` (0600, outside any repo), mounted at `/run/secrets/gh_token`, loaded once with `gh auth login --with-token`; `gh auth setup-git` for pushes. Not an environment variable: env vars show in `docker inspect`, `/proc/*/environ` and every child process.
-- Scope: the agent can read it; it can push branches and open PRs on allowed repos only. Infra repos stay user-push-only, which is the only protection for `main` on GitHub Free.
+**GitHub token as a read-only file.** Fine-grained token: all repositories (no reissue when repos are added), Contents and Pull requests read/write, no Workflows, no Administration, long or no expiry. Stored on the Mac at `~/.config/claude-box/gh_token` (0600, outside any repo), mounted at `/run/secrets/gh_token`, loaded once with `gh auth login --with-token`; `gh auth setup-git` for pushes. Not an environment variable: env vars show in `docker inspect`, `/proc/*/environ` and every child process.
+- Scope: the agent can read it; it can push branches and open PRs on every repo, but cannot change workflow files (no Workflows permission), so it cannot alter what CI runs or exfiltrate CI secrets.
+- Accepted risk (decided 2026-11-24, homelab): GitHub Free has no branch protection, so the token can also push straight to `main`, including `tailscale` (policy applied on push) and `terraform` (apply on push). A prompt-injected agent could push a tailnet policy that opens the Mac to the box. The guard is the AGENTS.md rule "push branches and open PRs, never push to `main`, never merge" plus reviewing infra PRs. Revisit with GitHub Pro (branch protection) or by excluding the two infra repos from the token.
 
 **Guardrails in managed settings.** `/etc/claude-code/managed-settings.json` (root-owned, read-only filesystem) sets bypass-permissions mode and deny rules; user and project settings cannot override it. Bash deny rules are advisory (pattern matches are easy to bypass); real enforcement is the token scope, the firewall and the read-only overlays. Whether deny rules apply under bypass mode is verified in tasks.
 
@@ -87,4 +88,3 @@ Additive. Spike, build, start with selected repos, join the tailnet, merge the p
 - Does `tailscaled` run cleanly as a dedicated non-root user in userspace mode, and does DERP-only (no UDP) keep SSH usable from the phone?
 - Does `hc server start` stay in the foreground or daemonize? (Supervisor adapts either way.)
 - Managed `CLAUDE.md` path and whether deny rules apply under bypass mode.
-- Exact list of repos for the GitHub token.

@@ -9,7 +9,7 @@
 - [ ] 2.1 Install the `devcontainer` CLI. Check: `devcontainer --version` prints a version.
 - [ ] 2.2 Docker Desktop "Start when you sign in" on; file sharing includes `~/geek`, `~/wiki`, `~/.claude`, `~/.config/claude-box`. Check: settings show both.
 - [ ] 2.3 `sudo pmset -c sleep 0`. Check: `pmset -g custom` shows `sleep 0` on AC.
-- [ ] 2.4 Create the fine-grained GitHub token (selected repos, not terraform/tailscale; Contents + Pull requests; no Workflows/Administration) at `~/.config/claude-box/gh_token`, mode 0600. Check: `stat -f %Lp ~/.config/claude-box/gh_token` prints 600.
+- [ ] 2.4 Create the fine-grained GitHub token (all repositories; Contents + Pull requests; no Workflows/Administration; long or no expiry) at `~/.config/claude-box/gh_token`, mode 0600. Check: `stat -f %Lp ~/.config/claude-box/gh_token` prints 600.
 - [ ] 2.5 Set global `core.hooksPath` to a folder outside `~/geek` and `~/wiki`. Check: `git config --global core.hooksPath` prints that path.
 
 ## 3. Image
@@ -32,7 +32,7 @@
 - [ ] 5.1 Capabilities and privileges. Check: over SSH, `CapEff` is all zeros; `which sudo` empty; writing to `/etc` fails.
 - [ ] 5.2 Egress. Check: Anthropic API works; `host.docker.internal:27124`, the Mac's LAN IP on 22, 192.168.50.1 and a random domain all fail; IPv6 to a public host fails.
 - [ ] 5.3 Mounts. Check: `touch ~/should-not-exist` in the box leaves nothing on the Mac; writing the global `settings.json`, a repo's `.git/hooks/pre-commit`, this repo's `.devcontainer/compose.yaml` and `~/wiki/.obsidian/plugins/x` all fail; editing a wiki note succeeds.
-- [ ] 5.4 Token. Check: `env | grep -i gh_` and `docker inspect claude-box` show no token; pushing a branch to an allowed repo works; pushing to `terraform` is refused.
+- [ ] 5.4 Token. Check: `env | grep -i gh_` and `docker inspect claude-box` show no token; pushing a branch to a repo works; pushing a change under `.github/workflows/` is refused.
 - [ ] 5.5 Guardrails. Check: in a scratch repo whose `.claude/settings.json` allows `git push --force`, Claude in the box is denied; record whether deny rules apply under bypass mode.
 - [ ] 5.6 Project config at Mac paths. Check: Claude started in the box in `~/geek/derivada` lists `lesson-builder`.
 - [ ] 5.7 Rebuild keeps state. Check: after `devcontainer up --remove-existing-container`, Claude is logged in, Tailscale connected, and the SSH host key fingerprint is unchanged.
