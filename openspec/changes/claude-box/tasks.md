@@ -6,11 +6,10 @@
 
 ## 2. Prerequisites on the Mac
 
-- [ ] 2.1 Install the `devcontainer` CLI. Check: `devcontainer --version` prints a version.
+- [x] 2.1 Install the `devcontainer` CLI. Check: `devcontainer --version` prints a version. Done: 0.91.0 (npm, /opt/homebrew/bin).
 - [ ] 2.2 Docker Desktop "Start when you sign in" on; file sharing includes `~/geek`, `~/wiki`, `~/.claude`, `~/.config/claude-box`. Check: settings show both.
-- [ ] 2.3 `sudo pmset -c sleep 0`. Check: `pmset -g custom` shows `sleep 0` on AC.
-- [ ] 2.4 Create the fine-grained GitHub token (all repositories; Contents + Pull requests; no Workflows/Administration; long or no expiry) at `~/.config/claude-box/gh_token`, mode 0600. Check: `stat -f %Lp ~/.config/claude-box/gh_token` prints 600.
-- [ ] 2.5 Set global `core.hooksPath` to a folder outside `~/geek` and `~/wiki`. Check: `git config --global core.hooksPath` prints that path.
+- [x] 2.3 `sudo pmset -c sleep 0`. Check: `pmset -g custom` shows `sleep 0` on AC. Already set (checked 2026-11-24).
+- [x] 2.4 Create the fine-grained GitHub token (all repositories; Contents + Pull requests; no Workflows/Administration; long or no expiry) at `~/.config/claude-box/gh_token`, mode 0600. Check: `stat -f %Lp ~/.config/claude-box/gh_token` prints 600. Done: fine-grained, expires 2027-11-24, Actions secrets refused.
 
 ## 3. Image
 

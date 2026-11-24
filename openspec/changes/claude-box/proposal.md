@@ -14,8 +14,8 @@ Claude runs unattended on the Mac, driven from the phone via herdr. A mistake or
 
 ## What changes on the Mac, and how to undo it
 
-- New: `~/.config/claude-box/gh_token` (0600); a `Host claude-box` entry in `~/.ssh/config`; `claude-box` in herdr's machine list; empty placeholder overlay paths created in repos that lack them; global `core.hooksPath` pointing outside shared folders; Docker Desktop "start at login"; `pmset -c sleep 0`.
-- Undo: `docker compose down`, remove the named volumes, delete the token file, the ssh-config entry and the herdr machine, `git config --global --unset core.hooksPath`, revert the policy change in the `tailscale` repo, remove the device in the Tailscale console.
+- New: `~/.config/claude-box/gh_token` (0600); a `Host claude-box` entry in `~/.ssh/config`; `claude-box` in herdr's machine list; empty placeholder overlay paths created in repos that lack them; Docker Desktop "start at login"; `pmset -c sleep 0` (already set).
+- Undo: `docker compose down`, remove the named volumes, delete the token file, the ssh-config entry and the herdr machine, revert the policy change in the `tailscale` repo, remove the device in the Tailscale console.
 - Not changed: the Mac's `~/.claude`, gist sync, and the Mac's own herdr-core.
 
 ## Capabilities
