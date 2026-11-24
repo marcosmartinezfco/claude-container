@@ -1,0 +1,36 @@
+#!/bin/bash
+# Runs as claude with zero capabilities. Keeps sshd and the herdr-core server alive.
+set -uo pipefail
+export PATH=/home/claude/.local/bin:/usr/local/bin:/usr/bin:/bin
+
+log() { printf '[supervisor] %s\n' "$*"; }
+
+sshd_loop() {
+  while :; do
+    log "starting sshd"
+    /usr/sbin/sshd -D -e -f /etc/ssh/sshd_config 2>&1 | sed -u 's/^/[sshd] /'
+    log "sshd exited; restarting in 2s"
+    sleep 2
+  done
+}
+
+# Unknown whether `hc server start` daemonizes, so: start it, then poll status and restart if down.
+hc_loop() {
+  while :; do
+    if ! hc server status >/dev/null 2>&1; then
+      log "starting herdr-core"
+      hc server start 2>&1 | sed -u 's/^/[hc] /' || true
+      sleep 5
+    fi
+    sleep 30
+  done
+}
+
+pids=()
+trap 'kill "${pids[@]}" 2>/dev/null; wait; exit 0' TERM INT
+sshd_loop & pids+=($!)
+hc_loop & pids+=($!)
+wait -n
+log "a service loop died unexpectedly"
+kill "${pids[@]}" 2>/dev/null
+exit 1

@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# claude-box egress firewall. Usage: claude-box-firewall init|refresh|check
+# Runs as root with NET_ADMIN/NET_RAW. Fails closed: any error exits non-zero
+# and never relaxes an existing ruleset.
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin  # never an agent-writable dir: root runs these
+
+ALLOWLIST="${CLAUDE_BOX_ALLOWLIST:-/etc/claude-box/allowlist}"
+SET=claude-box-allow
+TMPSET=claude-box-allow-tmp
+DNS=127.0.0.11
+IPV4_RE='^([0-9]{1,3}\.){3}[0-9]{1,3}$'
+CIDR_RE='^([0-9]{1,3}\.){3}[0-9]{1,3}/([0-9]|[12][0-9]|3[0-2])$'
+BLOCKED_CIDRS=(192.168.65.0/24 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10)
+
+log() { echo "[claude-box-firewall] $*" >&2; }
+die() { log "ERROR: $*"; exit 1; }
+
+valid_ip() {
+  local ip=$1 o
+  [[ $ip =~ $IPV4_RE ]] || return 1
+  for o in ${ip//./ }; do ((10#$o <= 255)) || return 1; done
+}
+valid_cidr() {
+  [[ $1 =~ $CIDR_RE ]] && valid_ip "${1%/*}"
+}
+
+# Build a fresh ipset named $TMPSET with every allowed destination.
+build_tmpset() {
+  local domain ip cidr n meta derp total=0
+  ipset destroy "$TMPSET" 2>/dev/null || true
+  ipset create "$TMPSET" hash:net family inet
+  trap 'ipset destroy "$TMPSET" 2>/dev/null || true' EXIT
+
+  [[ -r $ALLOWLIST ]] || die "cannot read $ALLOWLIST"
+  while read -r domain; do
+    n=0
+    while read -r ip; do
+      valid_ip "$ip" || continue # skips CNAME lines and junk
+      ipset add -exist "$TMPSET" "$ip"
+      n=$((n + 1))
+    done < <(dig +short +time=3 +tries=2 A "$domain")
+    # A retired name (e.g. NXDOMAIN) must not take the whole firewall down.
+    ((n > 0)) || log "WARN: no A records for $domain"
+    total=$((total + n))
+    log "allow $domain ($n addrs)"
+  done < <(sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$ALLOWLIST")
+
+  ((total > 0)) || die "allowlist resolved to nothing"
+
+  meta=$(curl -fsS --connect-timeout 5 -m 20 https://api.github.com/meta) || die "cannot fetch GitHub meta"
+  n=0
+  while read -r cidr; do
+    valid_cidr "$cidr" || continue # IPv4 only, drops IPv6 and junk
+    ipset add -exist "$TMPSET" "$cidr"
+    n=$((n + 1))
+  done < <(jq -r '(.web + .api + .git)[]?' <<<"$meta")
+  ((n > 0)) || die "no GitHub CIDRs"
+  log "allow GitHub meta ($n CIDRs)"
+
+  derp=$(curl -fsS --connect-timeout 5 -m 20 https://login.tailscale.com/derpmap/default) || die "cannot fetch DERP map"
+  n=0
+  while read -r ip; do
+    valid_ip "$ip" || continue
+    ipset add -exist "$TMPSET" "$ip"
+    n=$((n + 1))
+  done < <(jq -r '.Regions[]?.Nodes[]?.IPv4 // empty' <<<"$derp")
+  ((n > 0)) || die "no DERP IPs"
+  log "allow Tailscale DERP ($n addrs)"
+}
+
+# Atomically install $TMPSET as $SET (creating $SET on first use).
+swap_set() {
+  ipset create -exist "$SET" hash:net family inet
+  ipset swap "$TMPSET" "$SET"
+  ipset destroy "$TMPSET"
+  log "ipset $SET now has $(ipset list "$SET" | awk '/^Number of entries/ {print $4}') entries"
+}
+
+apply_rules_v4() {
+  local host ip cidr
+  iptables -F
+  iptables -X
+  iptables -P INPUT DROP
+  iptables -P OUTPUT DROP
+  iptables -P FORWARD DROP
+
+  iptables -A INPUT -i lo -j ACCEPT
+  iptables -A OUTPUT -o lo -j ACCEPT
+  iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+  iptables -A OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
+  # DNS only to Docker's resolvers: the embedded one (127.0.0.11, NAT rules untouched) and the
+  # upstream it forwards to, read from /etc/resolv.conf (`nameserver` lines and the
+  # `# ExtServers: [...]` comment; 192.168.65.7 on Docker Desktop). Decided 2026-11-24 by the
+  # owner: the upstream sits inside the blocked 192.168.65.0/24, so without this DNS fails.
+  # Only port 53 is opened to it; the rest of that range stays rejected.
+  local resolvers=("$DNS") ip
+  while read -r ip; do
+    valid_ip "$ip" && resolvers+=("$ip")
+  done < <(sed -nE 's/^nameserver[[:space:]]+([0-9.]+).*/\1/p; s/^# ExtServers: \[(.*)\]/\1/p' /etc/resolv.conf | tr ',' '\n' | tr -d ' ' | sed -E 's/^host\(//; s/\)$//' | grep -E '^[0-9.]+$' | sort -u)
+  [ "${#resolvers[@]}" -gt 1 ] || die "no upstream resolver found in /etc/resolv.conf"
+  for ip in "${resolvers[@]}"; do
+    iptables -A OUTPUT -p udp -d "$ip" --dport 53 -j ACCEPT
+    iptables -A OUTPUT -p tcp -d "$ip" --dport 53 -j ACCEPT
+  done
+  log "DNS allowed to: ${resolvers[*]}"
+
+  # Explicit REJECT before the allow rule: Docker host/gateway, then private ranges.
+  for host in host.docker.internal gateway.docker.internal; do
+    while read -r ip _; do
+      valid_ip "$ip" && iptables -A OUTPUT -d "$ip" -j REJECT
+    done < <(getent ahostsv4 "$host" 2>/dev/null | awk '!seen[$1]++' || true)
+  done
+  for cidr in "${BLOCKED_CIDRS[@]}"; do
+    iptables -A OUTPUT -d "$cidr" -j REJECT
+  done
+
+  iptables -A OUTPUT -p tcp --dport 443 -m set --match-set "$SET" dst -j ACCEPT
+  iptables -A OUTPUT -j REJECT
+}
+
+apply_rules_v6() {
+  ip6tables -F
+  ip6tables -X
+  ip6tables -P INPUT DROP
+  ip6tables -P OUTPUT DROP
+  ip6tables -P FORWARD DROP
+  ip6tables -A INPUT -i lo -j ACCEPT
+  ip6tables -A OUTPUT -o lo -j ACCEPT
+  ip6tables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+  ip6tables -A OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+  ip6tables -A OUTPUT -j REJECT
+}
+
+cmd_init() {
+  # Resolve first, while DNS still works; abort before touching rules on failure.
+  build_tmpset
+  swap_set
+  apply_rules_v4
+  apply_rules_v6
+  log "firewall initialised"
+}
+
+cmd_refresh() {
+  ipset list -n | grep -qx "$SET" || die "$SET missing, run init first"
+  build_tmpset
+  swap_set
+  log "allowlist refreshed"
+}
+
+cmd_check() {
+  local c=(curl -s -o /dev/null --connect-timeout 5 -m 5)
+  if "${c[@]}" https://example.com; then
+    die "check failed: https://example.com is reachable"
+  fi
+  "${c[@]}" https://api.anthropic.com || die "check failed: https://api.anthropic.com unreachable"
+  log "check ok"
+}
+
+case "${1:-}" in
+  init) cmd_init ;;
+  refresh) cmd_refresh ;;
+  check) cmd_check ;;
+  *) echo "usage: ${0##*/} init|refresh|check" >&2; exit 2 ;;
+esac

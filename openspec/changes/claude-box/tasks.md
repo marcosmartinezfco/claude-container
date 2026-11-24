@@ -14,10 +14,10 @@
 ## 3. Image
 
 - [x] 3.1 Write `.devcontainer/Dockerfile`: Debian slim by digest, workload user named like the Mac user, Claude Code pinned, OpenSpec, uv, fish, gh, git, openssh-server, Tailscale, herdr-core seed, tini; no sudo; strip setuid; arch via `dpkg --print-architecture`; checksums verified. Check: `docker build` succeeds; `find / -xdev -perm /6000 -type f` in the image returns nothing.
-- [ ] 3.2 Write the firewall script (Anthropic pattern, IPv6 too, allowlist, blocked gateway/RFC1918, periodic refresh, fail closed). Check: `shellcheck` passes.
-- [ ] 3.3 Write the entrypoint and supervisor: firewall as root, then `setpriv` drop; start tailscaled (own user), sshd on 22 (`sysctls: net.ipv4.ip_unprivileged_port_start: 22`) and herdr-core (`hc server start`) as the workload user; a root refresher re-resolves the allowlist every 10 min; restart on exit; log to stdout. Check: `docker logs claude-box` shows all three started.
-- [ ] 3.4 Write `managed-settings.json` (bypass mode, deny rules) and the box `CLAUDE.md` addendum; copy to `/etc/claude-code/`. Check: files present and root-owned in the image.
-- [ ] 3.5 Write sshd config (keys only, no forwarding, `UsePAM no`, `AllowUsers`, root-owned `AuthorizedKeysFile /etc/ssh/authorized_keys/%u`) and `authorized_keys` with the `herdr-mobile` key (`from=` IPv4 + IPv6) and the Mac's key. Check: `sshd -t` passes in the image.
+- [x] 3.2 Write the firewall script (Anthropic pattern, IPv6 too, allowlist, blocked gateway/RFC1918, periodic refresh, fail closed). Check: `shellcheck` passes.
+- [x] 3.3 Write the entrypoint and supervisor: firewall as root, then `setpriv` drop; start tailscaled (own user), sshd on 22 (`sysctls: net.ipv4.ip_unprivileged_port_start: 22`) and herdr-core (`hc server start`) as the workload user; a root refresher re-resolves the allowlist every 10 min; restart on exit; log to stdout. Check: `docker logs claude-box` shows all three started.
+- [x] 3.4 Write `managed-settings.json` (bypass mode, deny rules) and the box `CLAUDE.md` addendum; copy to `/etc/claude-code/`. Check: files present and root-owned in the image.
+- [x] 3.5 Write sshd config (keys only, no forwarding, `UsePAM no`, `AllowUsers`, root-owned `AuthorizedKeysFile /etc/ssh/authorized_keys/%u`) and `authorized_keys` with the `herdr-mobile` key (`from=` IPv4 + IPv6) and the Mac's key. Check: `sshd -t` passes in the image.
 
 ## 4. Container
 

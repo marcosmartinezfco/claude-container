@@ -1,0 +1,13 @@
+# claude-box egress allowlist: one domain per line, resolved to IPv4 A records.
+# Reachable on tcp/443 only. GitHub web/api/git CIDRs come from api.github.com/meta
+# and Tailscale DERP IPs from the DERP map, both fetched by claude-box-firewall.
+api.anthropic.com
+registry.npmjs.org
+pypi.org
+files.pythonhosted.org
+controlplane.tailscale.com
+login.tailscale.com
+log.tailscale.com
+releases.herdr.dev
+objects.githubusercontent.com
+codeload.github.com

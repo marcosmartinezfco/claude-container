@@ -80,6 +80,16 @@ Three reviews (security, architecture, operations) agreed on the decisions below
 - [Box and Mac edit the same repo at once] → One agent per repo at a time.
 - [Mac sleeps or reboots] → `pmset -c sleep 0`; Docker Desktop starts at login; FileVault means the box returns only after login.
 
+## Security review findings (2026-11-24)
+
+Reviewer probed the built image in throwaway containers.
+- Fixed, verified: root processes inherited `PATH` with the agent-writable `~/.local/bin` first, so a planted binary (e.g. `jq`) ran as root with NET_ADMIN on the next healthcheck or refresh and flushed the firewall. Now the image `PATH` has system dirs only, root scripts pin `PATH` themselves, `hc` is called by absolute path as `claude`; re-test: planted `jq`/`pgrep`/`sleep`/`id`/`setpriv`/`dig`/`curl` never ran, policy stays DROP.
+- Fixed: `from=` removed from `authorized_keys` (userspace tailscaled delivers from 127.0.0.1, so it would never match); sshd `ListenAddress 127.0.0.1`; the tailnet policy is the gate.
+- Fixed: `/var/lib/tailscale` 0700; telemetry off (`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`), `sentry.io` and `statsig.anthropic.com` removed from the allowlist.
+- To do in compose (4.1): mount only `CLAUDE.md`, `settings.json`, `agents/`, `skills/` from the Mac's `~/.claude`, not the whole directory (it holds transcripts and history of other projects).
+- Accepted: `gh auth login` stores the token in `~/.config/gh/hosts.yml` on the home volume; deleting the mounted file does not revoke it (revoke on GitHub, or delete the volume). `TS_AUTHKEY` must be removed from compose after the first join and be a one-use, short-lived key. Allowlisted CDNs (npm, PyPI) and the DNS upstream are residual exfiltration channels.
+- Open: whether deny rules apply under bypass mode; `hc server status` auto-starts the core, so it cannot detect a crash.
+
 ## Migration Plan
 
 Additive. Spike, build, start with selected repos, join the tailnet, merge the policy PR, add the machine in herdr; switch to all of `~/geek` once `ci-plan-apply` lands. Rollback: `tailscale logout` in the box, `docker compose down`, `docker volume rm claude-box-home claude-box-tailscale claude-box-ssh-hostkeys`, remove the device in the console, revert the policy PR, remove the Mac-side changes listed in the proposal.

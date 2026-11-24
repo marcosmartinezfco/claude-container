@@ -61,15 +61,25 @@ RUN set -eu; \
 RUN useradd -m -U -s /usr/bin/fish claude \
  && useradd -r -M -d /var/lib/tailscale -s /usr/sbin/nologin tailscale \
  && passwd -l root \
- && mkdir -p /etc/ssh/authorized_keys /var/lib/tailscale /run/tailscale \
- && chown tailscale:tailscale /var/lib/tailscale /run/tailscale
+ && mkdir -p /etc/ssh/authorized_keys /var/lib/tailscale /var/lib/claude-box/ssh-hostkeys \
+ && chown tailscale:tailscale /var/lib/tailscale && chmod 0700 /var/lib/tailscale \
+ && chown claude:claude /var/lib/claude-box/ssh-hostkeys && chmod 0700 /var/lib/claude-box/ssh-hostkeys
 
 # No setuid/setgid binaries: nothing can regain privileges.
 RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
  && test -z "$(find / -xdev -perm /6000 -type f)"
 
-ENV PATH=/home/claude/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# System dirs only: root processes inherit this, so it must never include an agent-writable dir.
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 FROM base AS final
-COPY rootfs/ /
+# Config and scripts, root-owned (git keeps only the exec bit, so modes are set here).
+# sshd StrictModes needs root-owned, non-writable authorized_keys.
+COPY --chown=root:root rootfs/ /
+RUN chmod 0755 /usr/local/sbin/claude-box-entrypoint /usr/local/sbin/claude-box-firewall \
+      /usr/local/bin/claude-box-supervisor /usr/local/bin/claude-box-healthcheck \
+ && chmod 0755 /etc/ssh/authorized_keys /etc/claude-code /etc/claude-box \
+ && chmod 0644 /etc/ssh/authorized_keys/claude /etc/ssh/sshd_config \
+      /etc/claude-code/managed-settings.json /etc/claude-code/CLAUDE.md /etc/claude-box/allowlist
+HEALTHCHECK --interval=60s --timeout=20s --start-period=60s CMD ["/usr/local/bin/claude-box-healthcheck"]
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/sbin/claude-box-entrypoint"]
