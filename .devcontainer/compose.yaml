@@ -1,5 +1,6 @@
 # claude-box: start with `docker compose -f .devcontainer/compose.yaml up -d --build`
-# First join to the tailnet only: TS_AUTHKEY=tskey-... docker compose ... up -d (then never again).
+# Secrets live on the Mac in ~/.config/claude-box/ (mode 600): gh_token, and ts_authkey for the first
+# tailnet join only (one-use key; ignored once joined, safe to delete afterwards).
 name: claude-box
 
 services:
@@ -9,8 +10,6 @@ services:
     container_name: claude-box
     hostname: claude-box
     restart: unless-stopped
-    environment:
-      TS_AUTHKEY: ${TS_AUTHKEY:-}
 
     # Hardening (verified in the spike and the security review).
     read_only: true
@@ -59,8 +58,8 @@ services:
       - ${HOME}/.claude/agents:/etc/claude-global/agents:ro
       - ${HOME}/.claude/skills:/etc/claude-global/skills:ro
 
-      # GitHub token (loaded into gh at start, never an env var).
-      - ${HOME}/.config/claude-box/gh_token:/run/secrets/gh_token:ro
+      # Secrets folder: gh_token (loaded into gh at start) and ts_authkey (first join). Never env vars.
+      - ${HOME}/.config/claude-box:/run/secrets:ro
 
 volumes:
   claude-box-home:
