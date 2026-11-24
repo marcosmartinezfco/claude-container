@@ -7,13 +7,13 @@
 ## 2. Prerequisites on the Mac
 
 - [x] 2.1 Install the `devcontainer` CLI. Check: `devcontainer --version` prints a version. Done: 0.91.0 (npm, /opt/homebrew/bin).
-- [ ] 2.2 Docker Desktop "Start when you sign in" on; file sharing includes `~/geek`, `~/wiki`, `~/.claude`, `~/.config/claude-box`. Check: settings show both.
+- [x] 2.2 Docker Desktop "Start when you sign in" on; file sharing includes `~/geek`, `~/wiki`, `~/.claude`, `~/.config/claude-box`. Check: settings show both. Decided 2026-11-24: not needed, the owner starts Docker Desktop and the box by hand.
 - [x] 2.3 `sudo pmset -c sleep 0`. Check: `pmset -g custom` shows `sleep 0` on AC. Already set (checked 2026-11-24).
 - [x] 2.4 Create the fine-grained GitHub token (all repositories; Contents + Pull requests; no Workflows/Administration; long or no expiry) at `~/.config/claude-box/gh_token`, mode 0600. Check: `stat -f %Lp ~/.config/claude-box/gh_token` prints 600. Done: fine-grained, expires 2027-11-24, Actions secrets refused.
 
 ## 3. Image
 
-- [ ] 3.1 Write `.devcontainer/Dockerfile`: Debian slim by digest, workload user named like the Mac user, Claude Code pinned, OpenSpec, uv, fish, gh, git, openssh-server, Tailscale, herdr-core seed, tini; no sudo; strip setuid; arch via `dpkg --print-architecture`; checksums verified. Check: `docker build` succeeds; `find / -xdev -perm /6000 -type f` in the image returns nothing.
+- [x] 3.1 Write `.devcontainer/Dockerfile`: Debian slim by digest, workload user named like the Mac user, Claude Code pinned, OpenSpec, uv, fish, gh, git, openssh-server, Tailscale, herdr-core seed, tini; no sudo; strip setuid; arch via `dpkg --print-architecture`; checksums verified. Check: `docker build` succeeds; `find / -xdev -perm /6000 -type f` in the image returns nothing.
 - [ ] 3.2 Write the firewall script (Anthropic pattern, IPv6 too, allowlist, blocked gateway/RFC1918, periodic refresh, fail closed). Check: `shellcheck` passes.
 - [ ] 3.3 Write the entrypoint and supervisor: firewall as root, then `setpriv` drop; start tailscaled (own user), sshd on 22 (`sysctls: net.ipv4.ip_unprivileged_port_start: 22`) and herdr-core (`hc server start`) as the workload user; a root refresher re-resolves the allowlist every 10 min; restart on exit; log to stdout. Check: `docker logs claude-box` shows all three started.
 - [ ] 3.4 Write `managed-settings.json` (bypass mode, deny rules) and the box `CLAUDE.md` addendum; copy to `/etc/claude-code/`. Check: files present and root-owned in the image.

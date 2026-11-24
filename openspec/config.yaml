@@ -1,7 +1,7 @@
 schema: spec-driven
 
 context: |
-  claude-skills: Marcos's personal Claude Code setup. Today it holds the global skills
+  claude-container (formerly claude-skills): Marcos's personal Claude Code setup. Today it holds the global skills
   (cloned at ~/.claude/skills on the Mac); it is growing to hold the claude-box dev container.
   Mac: always-on MacBook, fish, uv, Docker Desktop, herdr-core (agents driven from the herdr
   iPhone app over SSH). Network: Tailscale tailnet; its policy is code in the separate
