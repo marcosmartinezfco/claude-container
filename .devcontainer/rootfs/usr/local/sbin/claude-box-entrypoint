@@ -6,7 +6,6 @@
 #
 # Process tree (the entrypoint stays as the root parent for the container's lifetime):
 #   tini -> entrypoint (root)
-#            |- refresher loop (root): claude-box-firewall refresh every 10 min
 #            |- tailscaled loop: setpriv tailscale, no caps (restarted on exit)
 #            '- claude-box-supervisor: setpriv claude, no caps (sshd + hc)
 # The supervisor is the container's main process: if it ever exits, so do we (restart policy
@@ -76,10 +75,6 @@ shutdown() {
   exit 0
 }
 trap shutdown TERM INT
-
-# --- b. allowlist refresher (root) ---------------------------------------------------------------
-( while :; do sleep 600 & wait $!; "$FW" refresh || log "firewall refresh failed"; done ) &
-pids+=($!)
 
 # --- f. tailscaled, restarted if it exits --------------------------------------------------------
 # Auth key is handed over as a file in the tailscale-owned 0700 dir (never argv/env/log), then removed.

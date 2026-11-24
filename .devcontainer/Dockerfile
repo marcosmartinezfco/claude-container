@@ -22,7 +22,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # System packages. No sudo.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      bind9-dnsutils ca-certificates curl fish gh git gnupg iproute2 ipset iptables jq less \
+      bind9-dnsutils ca-certificates curl fish gh git gnupg iproute2 iptables jq less \
       nodejs npm openssh-server procps tini util-linux \
  && rm -rf /var/lib/apt/lists/*
 
@@ -78,8 +78,8 @@ FROM base AS final
 COPY --chown=root:root rootfs/ /
 RUN chmod 0755 /usr/local/sbin/claude-box-entrypoint /usr/local/sbin/claude-box-firewall \
       /usr/local/bin/claude-box-supervisor /usr/local/bin/claude-box-healthcheck \
- && chmod 0755 /etc/ssh/authorized_keys /etc/claude-code /etc/claude-box \
+ && chmod 0755 /etc/ssh/authorized_keys /etc/claude-code \
  && chmod 0644 /etc/ssh/authorized_keys/claude /etc/ssh/sshd_config \
-      /etc/claude-code/managed-settings.json /etc/claude-code/CLAUDE.md /etc/claude-box/allowlist
+      /etc/claude-code/managed-settings.json /etc/claude-code/CLAUDE.md
 HEALTHCHECK --interval=60s --timeout=20s --start-period=60s CMD ["/usr/local/bin/claude-box-healthcheck"]
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/sbin/claude-box-entrypoint"]

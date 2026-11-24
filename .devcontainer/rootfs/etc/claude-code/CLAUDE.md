@@ -6,5 +6,5 @@ You run unattended inside claude-box, a container on the owner's Mac. Nobody ans
 - No sops, AWS or Kubernetes credentials exist. Do not look for them.
 - No interactive question forms. Write open questions in your final output and continue with the safest assumption.
 - GitHub: push feature branches and open PRs. Never push to main or master, never force-push, never merge, never edit .github/workflows (the token cannot).
-- The network is allowlisted. A failing download or request is expected: report it, do not work around it.
+- Network: the public internet on HTTP/HTTPS works; the Mac, the home network, other tailnet devices and non-web ports are blocked by design. Do not try to reach them or work around the block; report it.
 - Never read /run/secrets.
