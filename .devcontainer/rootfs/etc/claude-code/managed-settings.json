@@ -15,12 +15,16 @@
       "Bash(git push * :master*)",
       "Bash(gh pr merge*)",
       "Bash(gh repo delete*)",
-      "Bash(gh api * -X DELETE*)",
-      "Bash(gh api * --method DELETE*)",
       "Bash(rm -rf /)",
       "Bash(rm -rf /*)",
       "Read(//run/secrets/**)",
-      "Bash(cat /run/secrets/*)"
+      "Bash(cat /run/secrets/*)",
+      "Bash(gh api -X DELETE*)",
+      "Bash(gh api * -X DELETE*)",
+      "Bash(gh api --method DELETE*)",
+      "Bash(gh api * --method DELETE*)",
+      "Bash(gh api -XDELETE*)",
+      "Bash(gh api * -XDELETE*)"
     ]
   },
   "skipDangerousModePermissionPrompt": true,

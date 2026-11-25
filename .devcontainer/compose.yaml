@@ -57,6 +57,7 @@ services:
       - ${HOME}/.claude/settings.json:/etc/claude-global/settings.json:ro
       - ${HOME}/.claude/agents:/etc/claude-global/agents:ro
       - ${HOME}/.claude/skills:/etc/claude-global/skills:ro
+      - ${HOME}/.gitconfig:/etc/claude-global/gitconfig:ro # only user.name/email are used
 
       # Secrets folder: gh_token (loaded into gh at start) and ts_authkey (first join). Never env vars.
       - ${HOME}/.config/claude-box:/run/secrets:ro
