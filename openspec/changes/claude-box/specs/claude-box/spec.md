@@ -26,6 +26,25 @@ The box SHALL run with all Linux capabilities dropped for every long-running pro
 - **WHEN** a process looks for `/var/run/docker.sock`
 - **THEN** it does not exist
 
+### Requirement: Egress policy
+Outbound traffic SHALL be rejected by default for IPv4 and IPv6, except TCP 80 and 443 to public addresses and DNS to Docker's resolvers (127.0.0.11 and the upstream listed in `/etc/resolv.conf`, port 53 only). The Docker host and gateway (`host.docker.internal`), 192.168.65.0/24, all RFC1918 ranges (including the home LAN), link-local, the Tailscale CGNAT range, multicast and reserved ranges MUST be rejected before anything is allowed. Firewall setup SHALL run as root at start with network capabilities that are dropped before any other process starts, and SHALL stop the box if it fails.
+
+#### Scenario: Public web allowed
+- **WHEN** a process fetches `https://api.anthropic.com` or any public site over HTTP/HTTPS
+- **THEN** the request succeeds
+
+#### Scenario: Mac, LAN and tailnet blocked
+- **WHEN** a process connects to `host.docker.internal:27124`, the LAN address 192.168.50.1, or the Mac's tailnet address
+- **THEN** the connection fails
+
+#### Scenario: Other ports blocked
+- **WHEN** a process connects to a public host on a port other than 80 or 443 (e.g. `github.com:22`)
+- **THEN** the connection fails
+
+#### Scenario: Firewall failure
+- **WHEN** the firewall rules cannot be applied at start
+- **THEN** the box exits instead of running without them
+
 ### Requirement: Default-deny egress
 Outbound traffic SHALL be dropped by default for IPv4 and IPv6, except to an allowlist (Anthropic, GitHub, npm, PyPI, Tailscale control and DERP, DNS to the resolver). The Docker host gateway, `host.docker.internal` and all RFC1918 ranges, including the home LAN, MUST be blocked. Firewall setup SHALL run as root at start with network capabilities that are dropped before any other process starts, SHALL refresh resolved addresses periodically, and SHALL stop the box if it fails.
 
@@ -99,11 +118,15 @@ The box SHALL authenticate to GitHub with a fine-grained token covering all of t
 - **THEN** none are present
 
 ### Requirement: Persistent box state
-The box's home (Claude login, sessions, herdr-core binary and state), the Tailscale state and the sshd host keys SHALL live in named volumes with fixed names that survive rebuilds.
+The box's home (gh login, sessions, herdr-core binary and state), the Tailscale state and the sshd host keys SHALL live in named volumes with fixed names that survive rebuilds. Claude Code SHALL authenticate with a long-lived token from `claude setup-token`, kept on the Mac in `~/.config/claude-box/claude_token` and loaded by every shell, so no login is stored in the box.
 
 #### Scenario: Rebuild keeps state
 - **WHEN** the box is rebuilt and started again
-- **THEN** Claude is still logged in, the box is still on the tailnet, and SSH clients see the same host key
+- **THEN** the box is still on the tailnet, SSH clients see the same host key, and Claude authenticates from the token file
+
+#### Scenario: Fresh volumes
+- **WHEN** the box is recreated with its home volume deleted
+- **THEN** Claude still authenticates from the token file without a login
 
 ### Requirement: Unattended permissions with fixed guardrails
 Claude in the box SHALL run with permission prompts skipped. Guardrails SHALL live only in a root-owned `/etc/claude-code/managed-settings.json` that user and project settings cannot override. Bash deny rules are advisory; enforcement that matters is server-side (token scope) and in the container.
