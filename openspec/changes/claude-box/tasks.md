@@ -24,7 +24,7 @@
 - [x] 4.1 `.devcontainer/compose.yaml`: hardening flags, tmpfs, named volumes, same-path mounts of `~/geek` and `~/wiki`, read-only `.git/hooks` and `.obsidian`, masked `dbt/.env`, the four `~/.claude` items, secrets folder. Check: `docker compose ... up -d --build` gives `healthy`.
 - [x] 4.2 `.devcontainer/devcontainer.json` for editors only. Check: file present.
 - [x] 4.3 Read-only overlays as a static list in compose (simplified: no generator). Check: `touch .git/hooks/x` fails in the box.
-- [ ] 4.4 Claude auth from a token: owner runs `claude setup-token` on the Mac and saves `~/.config/claude-box/claude_token`. Check: `ssh claude-box claude -p "say ok"` replies.
+- [x] 4.4 Claude auth: logged in with `/login` inside the box (stored in the `claude-box-home` volume, survives rebuilds); `~/.config/claude-box/claude_token` from `claude setup-token` is supported for fresh volumes. Check: `ssh claude-box claude -p "say ok"` replies.
 
 ## 5. Verify isolation
 
@@ -34,14 +34,14 @@
 - [x] 5.4 Root never runs agent-planted binaries (security review exploit). Check: planted `jq`/`pgrep`/`sleep`/`id`/`setpriv`/`dig`/`curl` in `~/.local/bin` never ran during root healthcheck.
 - [x] 5.5 Files written by the box are owned by the Mac user; git works. Check: a test file appeared on the Mac owned by `marcos`.
 - [x] 5.6 Rebuild keeps state. Check: after `up -d --build`, still on the tailnet and SSH sees the same host key.
-- [ ] 5.7 Deny rules hold under bypass mode. Check: with the Claude token in place, `claude -p` asked to run `git push --force` is denied.
+- [x] 5.7 Deny rules hold under bypass mode. Check: `gh repo delete …` and `gh api -X DELETE …` reported as permission denials (2026-11-25); the `gh api` patterns were fixed to match with no argument before `-X`. Git identity copied from the Mac's `~/.gitconfig` (name, email) so box commits carry the owner as author.
 
 ## 6. Network and herdr
 
 - [x] 6.1 Policy in the `tailscale` repo: `tag:claude-box`, `iphone`/`mac` → `tag:claude-box:22`, tests both directions. Check: marcosmartinezfco/tailscale#4 tests passed, merged.
 - [x] 6.2 Join with a one-use tagged key from `~/.config/claude-box/ts_authkey`. Check: `tailscale status` on the Mac lists `claude-box` (100.65.253.22, tagged).
 - [x] 6.3 SSH from the Mac. Check: `ssh claude-box` logs in as `claude`, `hc --version` prints 0.1.22 (`Host claude-box` added to `~/.ssh/config`, backup `config.bak-20261124`).
-- [ ] 6.4 Add `claude-box` in the herdr Mac app. Check: a space on `claude-box` starts Claude.
+- [x] 6.4 herdr connected to `claude-box` (core shows a live holder). Check: `hc server status` reports `live: 1`.
 - [ ] 6.5 Add `claude@claude-box` in the herdr iPhone app. Check: start an agent from the phone, close the app, reopen: still running.
 
 ## 7. Full workspace

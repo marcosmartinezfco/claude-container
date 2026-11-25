@@ -53,6 +53,13 @@ for f in CLAUDE.md settings.json agents skills; do
   # Mac's ~/.claude is mounted read-only; link, never overwrite real files.
   if [ -e "$src" ] && { [ -L "$dst" ] || [ ! -e "$dst" ]; }; then ln -sfn "$src" "$dst"; fi
 done
+# Same git author as on the Mac (its ~/.gitconfig is mounted read-only; only name and email are used).
+if [ -r /etc/claude-global/gitconfig ]; then
+  for k in user.name user.email; do
+    v=$(git config -f /etc/claude-global/gitconfig --get "$k" || true)
+    [ -n "$v" ] && git config --file /home/claude/.gitconfig "$k" "$v"
+  done
+fi
 SETUP
 
 # --- e. GitHub token: stdin from a file, never an env var ---------------------------------------
