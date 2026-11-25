@@ -50,7 +50,7 @@
 
 ## 8. Day-2 operations
 
-- [ ] 8.1 README in the repo: start/stop/rebuild/fresh-start commands, secrets folder, where the volumes live, how to add a repo's hooks overlay. Check: README present.
+- [x] 8.1 README in the repo: start/stop/rebuild/fresh-start commands, secrets folder, where the volumes live, how to add a repo's hooks overlay. Check: README present.
 - [x] 8.2 Clean up test images (`claude-box:base`, `claude-box:dev`, `claude-box-lint`). Check: `docker image ls` shows only `claude-box:latest`.
 
 ## 9. Document

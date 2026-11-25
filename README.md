@@ -1,0 +1,67 @@
+# claude-container
+
+My Claude Code setup: global skills, and **claude-box**, a hardened container where Claude runs
+unattended and I drive it from herdr (phone or Mac) over Tailscale.
+
+```
+.
+├── .devcontainer/          claude-box (Dockerfile, compose.yaml, rootfs/)
+├── openspec/               specs and changes
+├── <skill>/SKILL.md        global skills (~/.claude/skills is a clone of this repo)
+└── .claude/                OpenSpec commands for this repo
+```
+
+## claude-box
+
+```mermaid
+flowchart LR
+  P[iPhone herdr] -- Tailscale SSH --> B
+  M[Mac herdr / ssh] -- Tailscale SSH --> B
+  subgraph Mac["Mac (Docker Desktop)"]
+    B["claude-box<br/>user claude, no privileges"]
+    B -- same paths, read-write --> G["~/geek, ~/wiki"]
+    B -. blocked .-> H["Mac services, LAN, tailnet"]
+  end
+  B -- "HTTP/HTTPS only" --> I[Internet]
+```
+
+Same repos at the same paths as the Mac terminal, so `claude` on the Mac and in the box are
+interchangeable.
+
+### Use
+
+```sh
+docker compose -f .devcontainer/compose.yaml up -d --build   # start / update
+docker compose -f .devcontainer/compose.yaml down            # stop (keeps state)
+docker compose -f .devcontainer/compose.yaml down -v         # stop and wipe state
+ssh claude-box                                               # shell in the box
+```
+
+### Secrets (on the Mac, `~/.config/claude-box/`, mode 600)
+
+| File | What | Notes |
+|---|---|---|
+| `gh_token` | fine-grained GitHub token, all repos, no Workflows | loaded into `gh` at start |
+| `claude_token` | `claude setup-token` | every shell in the box reads it |
+| `ts_authkey` | one-use tagged Tailscale key | first join only, delete afterwards |
+
+### State (Docker volumes, survive `down`/`up` and rebuilds)
+
+| Volume | Holds |
+|---|---|
+| `claude-box-tailscale` | tailnet identity (deleting it needs a new auth key) |
+| `claude-box-ssh-hostkeys` | sshd host key |
+| `claude-box-home` | `/home/claude`: gh login, herdr-core and its state |
+
+### Security in one table
+
+| Layer | What |
+|---|---|
+| Privileges | user `claude`, zero capabilities, no-new-privileges, no sudo or setuid, read-only root fs |
+| Network | public 80/443 only; Mac, LAN, tailnet, other ports, IPv6 rejected |
+| Mac files | `.git/hooks` and `~/wiki/.obsidian` read-only; `dbt/.env` masked |
+| Claude | managed settings: bypass mode, deny rules, repo settings can't add hooks or rules |
+| GitHub | agents push branches and open PRs, never to `main`, never merge |
+| Tailnet | tagged device; only `iphone`/`mac` reach its SSH; it reaches nothing |
+
+New repo in `~/geek`? Add its `.git/hooks` line to `compose.yaml`.
