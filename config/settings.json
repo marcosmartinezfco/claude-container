@@ -1,0 +1,28 @@
+{
+  "env": {
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+  },
+  "permissions": {
+    "deny": [
+      "Bash(openspec archive *--yes*)",
+      "Bash(openspec archive * -y*)",
+      "Bash(openspec archive *--skip-specs*)",
+      "Bash(git -C ~/wiki commit *--amend*)",
+      "Bash(git -C ~/wiki add -A*)",
+      "Bash(git -C ~/wiki add .)"
+    ]
+  },
+  "enableWorkflows": true,
+  "enabledPlugins": {
+    "swift-lsp@claude-plugins-official": true
+  },
+  "effortLevel": "medium",
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "medium"
+    }
+  },
+  "tui": "fullscreen",
+  "skipWorkflowUsageWarning": true
+}

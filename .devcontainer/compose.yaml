@@ -52,12 +52,13 @@ services:
       # The last secret file in ~/geek (dbt's AWS/Nessie credentials) is hidden.
       - ./empty:${HOME}/geek/dbt/.env:ro
 
-      # Your global Claude setup, read-only (only these, not transcripts or history).
-      - ${HOME}/.claude/CLAUDE.md:/etc/claude-global/CLAUDE.md:ro
-      - ${HOME}/.claude/settings.json:/etc/claude-global/settings.json:ro
-      - ${HOME}/.claude/agents:/etc/claude-global/agents:ro
-      - ${HOME}/.claude/skills:/etc/claude-global/skills:ro
-      - ${HOME}/.gitconfig:/etc/claude-global/gitconfig:ro # only user.name/email are used
+      # The box must not edit its own setup or the Mac's Claude config (both live in this repo).
+      - ${HOME}/geek/claude-container/.devcontainer:${HOME}/geek/claude-container/.devcontainer:ro
+      - ${HOME}/geek/claude-container/config:${HOME}/geek/claude-container/config:ro
+
+      # Global Claude setup from this repo's config/, read-only (same as ~/.claude on the Mac).
+      - ${HOME}/geek/claude-container/config:/etc/claude-global:ro
+      - ${HOME}/.gitconfig:/etc/claude-gitconfig:ro # only user.name/email are used
 
       # Secrets folder: gh_token (loaded into gh at start) and ts_authkey (first join). Never env vars.
       - ${HOME}/.config/claude-box:/run/secrets:ro

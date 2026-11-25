@@ -5,11 +5,31 @@ unattended and I drive it from herdr (phone or Mac) over Tailscale.
 
 ```
 .
+├── config/                 my global Claude setup (one copy, used by the Mac and the box)
+│   ├── CLAUDE.md
+│   ├── settings.json
+│   ├── agents/
+│   └── skills/
+├── install.sh              links ~/.claude/{CLAUDE.md,settings.json,agents,skills} → config/
 ├── .devcontainer/          claude-box (Dockerfile, compose.yaml, rootfs/)
 ├── openspec/               specs and changes
-├── <skill>/SKILL.md        global skills (~/.claude/skills is a clone of this repo)
 └── .claude/                OpenSpec commands for this repo
 ```
+
+## Config
+
+```mermaid
+flowchart LR
+  MC[Mac Claude] --> L["~/.claude/* (links)"] --> C["config/ in this repo"]
+  BC[Box Claude] --> C
+```
+
+One copy of the setup. Edit it on the Mac (through `~/.claude/...` or `config/...`, same file) and
+both sides see it at once; back it up with `git commit && git push`. The box mounts `config/`
+read-only, so it can never change the Mac's settings. New Mac: clone the repo, run `./install.sh`
+(existing files are moved to `~/.claude/backups/`). Not in the repo: `~/.claude.json` (MCP servers
+and their keys), history, sessions, and `config/skills/synced/` (Claude Code's cache of claude.ai
+skills).
 
 ## claude-box
 
