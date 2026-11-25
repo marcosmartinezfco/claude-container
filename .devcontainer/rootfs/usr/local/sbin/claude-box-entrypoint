@@ -1,0 +1,127 @@
+#!/bin/bash
+# claude-box entrypoint. Runs as root (PID 2 under tini) with only NET_ADMIN, NET_RAW, SETUID,
+# SETGID, SETPCAP. Root has NO CAP_CHOWN / CAP_DAC_OVERRIDE, so it cannot chown or write into
+# directories it does not own. Everything owned by another user is therefore either prepared at
+# image build / by compose tmpfs uid= options, or created by that user through setpriv.
+#
+# Process tree (the entrypoint stays as the root parent for the container's lifetime):
+#   tini -> entrypoint (root)
+#            |- tailscaled loop: setpriv tailscale, no caps (restarted on exit)
+#            '- claude-box-supervisor: setpriv claude, no caps (sshd + hc)
+# The supervisor is the container's main process: if it ever exits, so do we (restart policy
+# brings the box back and re-applies the firewall). SIGTERM is forwarded to every child.
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin  # never an agent-writable dir: root runs these
+
+FW=/usr/local/sbin/claude-box-firewall
+TS_SOCK=/run/tailscale/tailscaled.sock
+DROP=(--init-groups --bounding-set=-all --inh-caps=-all --no-new-privs)
+as_claude=(setpriv --reuid=claude --regid=claude "${DROP[@]}")
+as_ts=(setpriv --reuid=tailscale --regid=tailscale "${DROP[@]}")
+
+log() { printf '[entrypoint] %s\n' "$*"; }
+
+# --- a. firewall first, fail closed -----------------------------------------------------------
+"$FW" init || { log "firewall init failed; refusing to start"; exit 1; }
+"$FW" check || { log "firewall check failed; refusing to start"; exit 1; }
+log "firewall active"
+
+# --- c. writable dirs ---------------------------------------------------------------------------
+# Compose must mount tmpfs /run/claude-box (uid=1000,gid=1000,mode=0700) and /run/tailscale
+# (uid=<tailscale>,gid=<tailscale>,mode=0700); the hostkey dir comes from the image (see report).
+# Fail early if ownership is wrong instead of failing obscurely later.
+"${as_claude[@]}" test -w /run/claude-box || { log "/run/claude-box not writable by claude (tmpfs uid option missing?)"; exit 1; }
+"${as_ts[@]}" test -w /run/tailscale || { log "/run/tailscale not writable by tailscale (tmpfs uid option missing?)"; exit 1; }
+"${as_ts[@]}" test -w /var/lib/tailscale || { log "/var/lib/tailscale not writable by tailscale"; exit 1; }
+
+HK=/var/lib/claude-box/ssh-hostkeys
+"${as_claude[@]}" sh -c "chmod 0700 '$HK' && { [ -f '$HK/ssh_host_ed25519_key' ] || ssh-keygen -q -t ed25519 -N '' -f '$HK/ssh_host_ed25519_key'; }" \
+  || { log "cannot prepare ssh host keys"; exit 1; }
+
+# --- d. first-start home setup (as claude) -----------------------------------------------------
+"${as_claude[@]}" bash -s <<'SETUP'
+set -eu
+if [ ! -x /home/claude/.local/bin/hc ]; then
+  mkdir -p /home/claude/.local/bin
+  cp /opt/herdr-core/herdr-core /home/claude/.local/bin/herdr-core
+  ln -sf herdr-core /home/claude/.local/bin/hc
+  echo "[entrypoint] installed herdr-core seed"
+fi
+mkdir -p /home/claude/.claude
+for f in CLAUDE.md settings.json agents skills; do
+  src=/etc/claude-global/$f dst=/home/claude/.claude/$f
+  # Mac's ~/.claude is mounted read-only; link, never overwrite real files.
+  if [ -e "$src" ] && { [ -L "$dst" ] || [ ! -e "$dst" ]; }; then ln -sfn "$src" "$dst"; fi
+done
+SETUP
+
+# --- e. GitHub token: stdin from a file, never an env var ---------------------------------------
+if [ -r /run/secrets/gh_token ]; then
+  if "${as_claude[@]}" env HOME=/home/claude sh -c 'gh auth login --with-token && gh auth setup-git' < /run/secrets/gh_token; then
+    log "gh authenticated"
+  else
+    log "WARNING: gh auth failed"
+  fi
+fi
+
+# --- children and signal handling ---------------------------------------------------------------
+pids=()
+stopping=0
+shutdown() {
+  stopping=1
+  log "stopping"
+  # No wait: grandchildren (sshd, tailscaled) die with the PID namespace when tini exits.
+  kill "${pids[@]}" 2>/dev/null || true
+  exit 0
+}
+trap shutdown TERM INT
+
+# --- f. tailscaled, restarted if it exits --------------------------------------------------------
+# Auth key comes from ~/.config/claude-box/ts_authkey on the Mac (mounted read-only at
+# /run/secrets/ts_authkey) or TS_AUTHKEY; used only while not yet joined. It is handed to tailscale
+# as a file in the tailscale-owned 0700 dir (never argv/env/log), then removed.
+ts_cli() { "${as_ts[@]}" tailscale --socket="$TS_SOCK" "$@"; }
+ts_join() {
+  local state key=${TS_AUTHKEY:-}
+  if [ -z "$key" ] && [ -r /run/secrets/ts_authkey ]; then key=$(tr -d ' \r\n' < /run/secrets/ts_authkey); fi
+  [ -n "$key" ] || return 0
+  for _ in $(seq 30); do [ -S "$TS_SOCK" ] && break; sleep 1; done
+  state=$(ts_cli status --json 2>/dev/null | jq -r '.BackendState // empty') || true
+  [ "$state" = NeedsLogin ] || return 0
+  printf '%s' "$key" | "${as_ts[@]}" sh -c 'umask 077; cat > /run/tailscale/authkey'
+  if ts_cli up --auth-key=file:/run/tailscale/authkey --hostname=claude-box --advertise-tags=tag:claude-box >/dev/null; then
+    log "tailscale joined"
+  else
+    log "WARNING: tailscale up failed"
+  fi
+  "${as_ts[@]}" rm -f /run/tailscale/authkey
+}
+(
+  first=1
+  while :; do
+    "${as_ts[@]}" env -u TS_AUTHKEY tailscaled --tun=userspace-networking \
+      --statedir=/var/lib/tailscale --socket="$TS_SOCK" &
+    tspid=$!
+    # ts_join is a no-op unless a key exists and tailscale is still logged out.
+    [ "$first" = 1 ] && ts_join
+    first=0 TS_AUTHKEY=""
+    wait "$tspid" || true
+    log "tailscaled exited; restarting in 5s"
+    sleep 5
+  done
+) &
+pids+=($!)
+
+# --- g. workload supervisor (claude, no caps) ----------------------------------------------------
+# TS_AUTHKEY must not reach the workload environment.
+env -u TS_AUTHKEY "${as_claude[@]}" env HOME=/home/claude USER=claude LOGNAME=claude /usr/local/bin/claude-box-supervisor &
+sup=$!
+pids+=("$sup")
+
+rc=0
+wait "$sup" || rc=$?
+if [ "$stopping" -eq 0 ]; then
+  log "supervisor exited ($rc); stopping container"
+  kill "${pids[@]}" 2>/dev/null || true
+  exit "${rc:-1}"
+fi

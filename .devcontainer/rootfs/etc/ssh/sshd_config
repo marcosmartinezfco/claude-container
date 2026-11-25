@@ -1,0 +1,35 @@
+# claude-box sshd: runs as the unprivileged user `claude` (no capabilities).
+# Full file (no Include, no Debian drop-ins). Non-root sshd skips privilege
+# separation and cannot setuid, so only the `claude` login works.
+Port 22
+ListenAddress 127.0.0.1
+HostKey /var/lib/claude-box/ssh-hostkeys/ssh_host_ed25519_key
+PidFile /run/claude-box/sshd.pid
+
+UsePAM no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+PermitRootLogin no
+AllowUsers claude
+AuthorizedKeysFile /etc/ssh/authorized_keys/%u
+StrictModes yes
+
+AllowTcpForwarding no
+AllowStreamLocalForwarding no
+AllowAgentForwarding no
+X11Forwarding no
+PermitTunnel no
+GatewayPorts no
+PermitUserEnvironment no
+PermitUserRC no
+SetEnv PATH=/home/claude/.local/bin:/usr/local/bin:/usr/bin:/bin
+
+LogLevel VERBOSE
+MaxAuthTries 3
+LoginGraceTime 30
+ClientAliveInterval 60
+
+# herdr image paste copies files to the remote machine; transport unspecified in docs.
+Subsystem sftp internal-sftp

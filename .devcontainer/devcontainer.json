@@ -1,0 +1,9 @@
+{
+  "name": "claude-box",
+  "dockerComposeFile": "compose.yaml",
+  "service": "claude-box",
+  "overrideCommand": false,
+  "remoteUser": "claude",
+  "workspaceFolder": "${localEnv:HOME}/geek",
+  "shutdownAction": "none"
+}

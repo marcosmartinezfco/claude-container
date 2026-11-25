@@ -1,0 +1,70 @@
+# claude-box: start with `docker compose -f .devcontainer/compose.yaml up -d --build`
+# Secrets live on the Mac in ~/.config/claude-box/ (mode 600): gh_token, claude_token (`claude setup-token`), and ts_authkey for the first
+# tailnet join only (one-use key; ignored once joined, safe to delete afterwards).
+name: claude-box
+
+services:
+  claude-box:
+    build: .
+    image: claude-box:latest
+    container_name: claude-box
+    hostname: claude-box
+    restart: unless-stopped
+
+    # Hardening (verified in the spike and the security review).
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW, SETUID, SETGID, SETPCAP] # used only by the root entrypoint
+    security_opt: [no-new-privileges:true]
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 22 # sshd runs as claude on port 22
+    pids_limit: 1024
+    mem_limit: 8g
+    cpus: 4
+    tmpfs:
+      - /run
+      - /tmp
+      - /var/tmp
+      - /run/claude-box:uid=1000,gid=1000,mode=0700
+      - /run/tailscale:uid=996,gid=996,mode=0700
+
+    volumes:
+      # Box state, kept across rebuilds.
+      - claude-box-home:/home/claude
+      - claude-box-tailscale:/var/lib/tailscale
+      - claude-box-ssh-hostkeys:/var/lib/claude-box/ssh-hostkeys
+
+      # Same paths as on the Mac, so the box and the Mac terminal are interchangeable.
+      - ${HOME}/geek:${HOME}/geek
+      - ${HOME}/wiki:${HOME}/wiki
+
+      # Read-only on top: things that would run on the Mac if the box changed them.
+      - ${HOME}/wiki/.obsidian:${HOME}/wiki/.obsidian:ro
+      - ${HOME}/geek/airflow/.git/hooks:${HOME}/geek/airflow/.git/hooks:ro
+      - ${HOME}/geek/argocd/.git/hooks:${HOME}/geek/argocd/.git/hooks:ro
+      - ${HOME}/geek/claude-container/.git/hooks:${HOME}/geek/claude-container/.git/hooks:ro
+      - ${HOME}/geek/dbt/.git/hooks:${HOME}/geek/dbt/.git/hooks:ro
+      - ${HOME}/geek/derivada/.git/hooks:${HOME}/geek/derivada/.git/hooks:ro
+      - ${HOME}/geek/iptv/.git/hooks:${HOME}/geek/iptv/.git/hooks:ro
+      - ${HOME}/geek/islp/.git/hooks:${HOME}/geek/islp/.git/hooks:ro
+      - ${HOME}/geek/tailscale/.git/hooks:${HOME}/geek/tailscale/.git/hooks:ro
+      - ${HOME}/geek/terraform/.git/hooks:${HOME}/geek/terraform/.git/hooks:ro
+      # The last secret file in ~/geek (dbt's AWS/Nessie credentials) is hidden.
+      - ./empty:${HOME}/geek/dbt/.env:ro
+
+      # Your global Claude setup, read-only (only these, not transcripts or history).
+      - ${HOME}/.claude/CLAUDE.md:/etc/claude-global/CLAUDE.md:ro
+      - ${HOME}/.claude/settings.json:/etc/claude-global/settings.json:ro
+      - ${HOME}/.claude/agents:/etc/claude-global/agents:ro
+      - ${HOME}/.claude/skills:/etc/claude-global/skills:ro
+
+      # Secrets folder: gh_token (loaded into gh at start) and ts_authkey (first join). Never env vars.
+      - ${HOME}/.config/claude-box:/run/secrets:ro
+
+volumes:
+  claude-box-home:
+    name: claude-box-home
+  claude-box-tailscale:
+    name: claude-box-tailscale
+  claude-box-ssh-hostkeys:
+    name: claude-box-ssh-hostkeys

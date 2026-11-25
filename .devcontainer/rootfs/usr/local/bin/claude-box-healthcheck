@@ -1,0 +1,28 @@
+#!/bin/bash
+# Exit 0 only if sshd, herdr-core and tailscaled are all up.
+# tailscaled in NeedsLogin (before the first join) counts as healthy-but-unjoined.
+# Docker runs this as root, which has SETUID but not DAC_OVERRIDE: it cannot open the 0700
+# tailscale socket dir or claude's herdr state, so it switches to the owning user via setpriv.
+set -uo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin  # never an agent-writable dir: root runs these
+
+fail() { echo "unhealthy: $*" >&2; exit 1; }
+
+as() {  # as <user> cmd...
+  local u=$1; shift
+  if [ "$(id -u)" -eq 0 ]; then
+    setpriv --reuid="$u" --regid="$u" --init-groups --bounding-set=-all --inh-caps=-all --no-new-privs env HOME="/home/$u" "$@"
+  else
+    "$@"
+  fi
+}
+
+pgrep -x sshd >/dev/null || fail "sshd not running"
+as claude /home/claude/.local/bin/hc server status >/dev/null 2>&1 || fail "herdr-core server not running"
+
+state=$(as tailscale tailscale --socket=/run/tailscale/tailscaled.sock status --json 2>/dev/null | jq -r '.BackendState // empty')
+case "$state" in
+  Running) ;;
+  NeedsLogin) echo "tailscale: NeedsLogin (healthy, not yet joined)" ;;
+  *) fail "tailscaled state '${state:-unreachable}'" ;;
+esac
