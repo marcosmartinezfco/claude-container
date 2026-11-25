@@ -1,0 +1,5 @@
+# This file contains fish universal variable definitions.
+# VERSION: 3.0
+SETUVAR --export PYENV_VIRTUALENV_DISABLE_PROMPT:1
+SETUVAR __fish_initialized:4300
+SETUVAR fish_user_paths:/Users/marcos/\x2elocal/bin\x1e/opt/homebrew/lib/ruby/gems\x1e/opt/homebrew/opt/ruby/bin
