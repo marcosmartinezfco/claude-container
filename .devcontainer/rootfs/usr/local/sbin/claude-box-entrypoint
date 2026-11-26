@@ -60,6 +60,9 @@ if [ -r /etc/claude-gitconfig ]; then
     [ -n "$v" ] && git config --file /home/claude/.gitconfig "$k" "$v"
   done
 fi
+# Port 22 is blocked: send SSH GitHub remotes over HTTPS (gh token) without touching repo configs.
+git config --file /home/claude/.gitconfig --replace-all url.https://github.com/.insteadOf git@github.com:
+git config --file /home/claude/.gitconfig --add url.https://github.com/.insteadOf ssh://git@github.com/
 SETUP
 
 # --- e. GitHub token: stdin from a file, never an env var ---------------------------------------
