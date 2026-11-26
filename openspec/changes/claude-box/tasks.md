@@ -55,4 +55,4 @@
 
 ## 9. Document
 
-- [ ] 9.1 Wiki: `components/claude-box.md`, links from `macbook`, `tailscale`, `terraform-ci`, `index.md`, `log.md`. Check: committed and pushed in `~/wiki`.
+- [x] 9.1 Wiki: `components/claude-box.md`, links from `macbook`, `tailscale`, `terraform-ci`, `index.md`, `log.md`. Check: committed and pushed in `~/wiki`.

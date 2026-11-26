@@ -5,12 +5,12 @@ unattended and I drive it from herdr (phone or Mac) over Tailscale.
 
 ```
 .
-├── config/                 my global Claude setup (one copy, used by the Mac and the box)
-│   ├── CLAUDE.md
-│   ├── settings.json
-│   ├── agents/
-│   └── skills/
-├── install.sh              links ~/.claude/{CLAUDE.md,settings.json,agents,skills} → config/
+├── config/                 everything that makes a Mac "mine" (one copy, Mac and box)
+│   ├── CLAUDE.md, settings.json, agents/, skills/    → ~/.claude/
+│   ├── memory/                                       → Claude's memory notes
+│   └── dotfiles/  fish/, gitconfig, ssh_config       → ~/.config/fish, ~/.gitconfig, ~/.ssh/config
+├── Brewfile                every Homebrew package (`brew bundle dump --force` to refresh)
+├── install.sh              links all of the above into place
 ├── .devcontainer/          claude-box (Dockerfile, compose.yaml, rootfs/)
 ├── openspec/               specs and changes
 └── .claude/                OpenSpec commands for this repo
@@ -26,10 +26,25 @@ flowchart LR
 
 One copy of the setup. Edit it on the Mac (through `~/.claude/...` or `config/...`, same file) and
 both sides see it at once; back it up with `git commit && git push`. The box mounts `config/`
-read-only, so it can never change the Mac's settings. New Mac: clone the repo, run `./install.sh`
-(existing files are moved to `~/.claude/backups/`). Not in the repo: `~/.claude.json` (MCP servers
+read-only, so it can never change the Mac's settings. New Mac: see below. Not in the repo: `~/.claude.json` (MCP servers
 and their keys), history, sessions, and `config/skills/synced/` (Claude Code's cache of claude.ai
 skills).
+
+## Fresh Mac
+
+```sh
+xcode-select --install && /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+brew install gh && gh auth login
+mkdir -p ~/geek && gh repo clone marcosmartinezfco/claude-container ~/geek/claude-container
+cd ~/geek/claude-container && brew bundle && ./install.sh
+gh gist view 3330082c4ff6e8873aaa3331fbab580f --raw > ~/.claude.json   # MCP servers + keys
+gh repo clone marcosmartinezfco/wiki ~/wiki                            # + the repos you work on
+```
+
+Then: Docker Desktop, Tailscale, herdr and Obsidian apps; new SSH key (add its `.pub` to
+`.devcontainer/rootfs/etc/ssh/authorized_keys/claude`); update `mac` in the tailnet policy
+(pinned by IP); recreate `~/.config/claude-box/` secrets and start the box. Full runbook in the
+wiki (`runbooks/fresh-mac.md`).
 
 ## claude-box
 
