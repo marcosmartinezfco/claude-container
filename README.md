@@ -76,7 +76,7 @@ ssh claude-box                                               # shell in the box
 
 | File | What | Notes |
 |---|---|---|
-| `gh_token` | classic GitHub token, `repo` scope only (fine-grained tokens can't reach repos on another user's account, e.g. derivada) | loaded into `gh` at start; SSH GitHub remotes are rewritten to HTTPS |
+| `gh_token` | fine-grained GitHub token, all your repos, no Workflows (repos on another user's account, e.g. derivada, need a classic `repo` token instead: not adopted, push those from the Mac) | loaded into `gh` at start; SSH GitHub remotes are rewritten to HTTPS |
 | `claude_token` | `claude setup-token` | every shell in the box reads it |
 | `ts_authkey` | one-use tagged Tailscale key | first join only, delete afterwards |
 
