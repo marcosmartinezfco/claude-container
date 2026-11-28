@@ -42,7 +42,7 @@
 - [x] 6.2 Join with a one-use tagged key from `~/.config/claude-box/ts_authkey`. Check: `tailscale status` on the Mac lists `claude-box` (100.65.253.22, tagged).
 - [x] 6.3 SSH from the Mac. Check: `ssh claude-box` logs in as `claude`, `hc --version` prints 0.1.22 (`Host claude-box` added to `~/.ssh/config`, backup `config.bak-20261124`).
 - [x] 6.4 herdr connected to `claude-box` (core shows a live holder). Check: `hc server status` reports `live: 1`.
-- [ ] 6.5 Add `claude@claude-box` in the herdr iPhone app. Check: start an agent from the phone, close the app, reopen: still running.
+- [x] 6.5 Add `claude@claude-box` in the herdr iPhone app. Check: start an agent from the phone, close the app, reopen: still running.
 
 ## 7. Full workspace
 
