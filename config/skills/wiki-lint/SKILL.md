@@ -2,7 +2,7 @@
 name: wiki-lint
 description: Health-checks the personal wiki at ~/wiki and writes a lint report to maintenance/. Use when the user asks to lint the wiki, health-check it, or find broken links, orphan pages, contradictions, stale pages, missing frontmatter, missing concept pages, or coverage gaps across many pages (single-page fact-checking is wiki-audit). Suggested after every 5-10 ingests.
 disable-model-invocation: true
-allowed-tools: Read, Write, Edit, Grep, Glob, AskUserQuestion, ToolSearch, Bash(git -C ~/wiki status *), Bash(git -C ~/wiki diff *), Bash(git -C ~/wiki log *), Bash(git -C ~/wiki add *), Bash(git -C ~/wiki commit *), Bash(git -C ~/wiki push), Bash(date *), mcp__obsidian-wiki__obsidian_list_notes, mcp__obsidian-wiki__obsidian_get_note, mcp__obsidian-wiki__obsidian_search_notes, mcp__obsidian-wiki__obsidian_write_note
+allowed-tools: Read, Write, Edit, Grep, Glob, AskUserQuestion, ToolSearch, Bash(git -C ~/wiki status *), Bash(git -C ~/wiki diff *), Bash(git -C ~/wiki log *), Bash(git -C ~/wiki add *), Bash(git -C ~/wiki commit *), Bash(git -C ~/wiki push), Bash(date *), mcp__obsidian-wiki__obsidian_list_notes, mcp__obsidian-wiki__obsidian_get_note, mcp__obsidian-wiki__obsidian_search_notes, mcp__obsidian-wiki__obsidian_write_note, Bash(python3 ~/wiki/scripts/wiki_check.py), Bash(git -C ~/geek/claude-container add config/skills/*), Bash(git -C ~/geek/claude-container commit *), Bash(git -C ~/geek/claude-container push)
 ---
 
 # Wiki Lint
@@ -19,7 +19,7 @@ Writing a report file under `~/wiki/maintenance/` is this wiki's own convention 
 
 ## 2. Run the checks
 
-Follow `references/checklist.md`. Severity:
+First run `python3 ~/wiki/scripts/wiki_check.py`: it covers the mechanical rules (frontmatter, log headers, index completeness, broken links, clutter, in-flight status); take its errors and warnings as given. Then follow `references/checklist.md` for the judgment checks the script cannot do (contradictions, stale claims, missing concept pages, coverage gaps). Severity:
 
 - Errors: broken links, missing `tags:` or `updated:` frontmatter (the schema's required set; do NOT demand `title` or `sources`).
 - Warnings: orphans, contradictions, stale claims (older than 90 days AND time-sensitive wording or version numbers), dated update sections in page bodies, missing `index.md` entries, index entries pointing nowhere.
@@ -40,7 +40,7 @@ Ask with AskUserQuestion (multiSelect) which fix categories to apply, e.g. "Remo
 Insert at the top of `log.md`, under `# Wiki Log`:
 
 ```
-## YYYY-MM-DD — lint | N errors, N warnings, N info
+## YYYY-MM-DD lint | N errors, N warnings, N info
 Report: [[lint-YYYY-MM-DD]]
 Fixed: <what was fixed, or "none yet — fixes offered">
 ```
@@ -55,6 +55,16 @@ Then: `git -C ~/wiki commit -m "docs: lint report YYYY-MM-DD — N errors, N war
 
 On push failure report the exact error; never force-push.
 
+The commit runs `wiki_check.py` via the pre-commit hook. If it fails, fix the reported errors and commit again (run `python3 ~/wiki/scripts/wiki_check.py` to recheck); never use `--no-verify`.
+
 ## 7. Report to user
 
 Counts by severity, the top items, what was fixed, path to the report.
+
+## Improve this skill (last step, every run)
+
+Skills here are self-reinforcing. Before your final report, ask: did any instruction in this skill mislead you, miss a case you hit, or need a workaround (including a false positive or gap in `~/wiki/scripts/wiki_check.py`)?
+
+- If yes: make ONE small, targeted fix in `~/.claude/skills/wiki-lint/` (SKILL.md or references/). Rewrite the instruction in place; do not append a lessons log, keep the skill as short or shorter. A check-script fix goes in the wiki repo with a matching `schema.md` change, committed with the wiki.
+- Commit only that file: `git -C ~/geek/claude-container add config/skills/wiki-lint/<file>`, `git -C ~/geek/claude-container commit -m "docs(skills): wiki-lint: <what and why>"`, `git -C ~/geek/claude-container push`. Never stage other files there (other sessions may have uncommitted work).
+- If nothing surfaced, change nothing. Mention in the final report what you improved, or "skill unchanged".

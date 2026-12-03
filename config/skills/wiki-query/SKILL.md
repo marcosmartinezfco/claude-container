@@ -2,7 +2,7 @@
 name: wiki-query
 description: Answers questions from the personal knowledge wiki at ~/wiki (Obsidian vault) with [[page]] citations instead of general knowledge. Use when the user asks how something in their setup works, what was decided and why, how to fix a known failure, what the wiki says about X, or before any non-trivial task where prior notes (architecture, components, runbooks, decisions, reference) may exist.
 argument-hint: "[question]"
-allowed-tools: Read, Grep, Glob, AskUserQuestion, ToolSearch, Bash(git -C ~/wiki status *), Bash(git -C ~/wiki diff *), Bash(git -C ~/wiki log *), Bash(git -C ~/wiki add *), Bash(git -C ~/wiki commit *), mcp__obsidian-wiki__obsidian_search_notes, mcp__obsidian-wiki__obsidian_get_note, mcp__obsidian-wiki__obsidian_list_notes
+allowed-tools: Read, Grep, Glob, AskUserQuestion, ToolSearch, Bash(git -C ~/wiki status *), Bash(git -C ~/wiki diff *), Bash(git -C ~/wiki log *), Bash(git -C ~/wiki add *), Bash(git -C ~/wiki commit *), mcp__obsidian-wiki__obsidian_search_notes, mcp__obsidian-wiki__obsidian_get_note, mcp__obsidian-wiki__obsidian_list_notes, Bash(python3 ~/wiki/scripts/wiki_check.py), Edit, Bash(git -C ~/geek/claude-container add config/skills/*), Bash(git -C ~/geek/claude-container commit *), Bash(git -C ~/geek/claude-container push)
 ---
 
 # Wiki Query
@@ -37,8 +37,10 @@ If yes, follow `~/wiki/schema.md` (Query rule: gaps become stub pages):
 - Pick the typed directory that fits (`reference/`, `architecture/`, `decisions/`, `runbooks/`, `components/`). There is no `pages/` directory.
 - Frontmatter is `tags: [...]` and `updated: YYYY-MM-DD`. Use `[[backlinks]]` both ways: link to every cited page and add a link back from the pages it most relates to.
 - Add a line to `index.md` under the matching section; add a `log.md` entry.
-- Log format: `## YYYY-MM-DD — <one-line summary>` inserted at the TOP of `log.md`, directly under `# Wiki Log`, newest first, never edit past entries; then bump `updated:` in `log.md` frontmatter to today.
+- Log format: `## YYYY-MM-DD query | <one-line summary>` inserted at the TOP of `log.md`, directly under `# Wiki Log`, newest first, never edit past entries; then bump `updated:` in `log.md` frontmatter to today.
 - Commit and push, only if something was written. Write `~/wiki` literally (with the tilde) so allowed-tools patterns match. Run `git -C ~/wiki status` first and stage only the files this run changed (`git -C ~/wiki add <paths>`). If unrelated modifications exist (for example `.obsidian/graph.json`), ask with AskUserQuestion whether to leave them out; never a blind `git add -A`. Append the session's Co-Authored-By trailer to the commit message if the harness specifies one. Then `git -C ~/wiki commit -m "docs: <what changed>"` and `git -C ~/wiki push`. Write, Edit, and push are not pre-approved for this skill, so each will prompt; the AskUserQuestion above is the real gate. If push fails, report the exact error; never force-push or discard changes.
+
+The commit runs `wiki_check.py` via the pre-commit hook. If it fails, fix the reported errors and commit again (run `python3 ~/wiki/scripts/wiki_check.py` to recheck); never use `--no-verify`.
 
 If the user declines, write nothing: no log entry, no commit.
 
@@ -47,3 +49,11 @@ If the user declines, write nothing: no log entry, no commit.
 - Answering from memory without opening pages.
 - Citing pages you only saw in search snippets.
 - Writing to the wiki without asking (files, log, or commit).
+
+## Improve this skill (last step, every run)
+
+Skills here are self-reinforcing. Before your final report, ask: did any instruction in this skill mislead you, miss a case you hit, or need a workaround (including a false positive or gap in `~/wiki/scripts/wiki_check.py`)?
+
+- If yes: make ONE small, targeted fix in `~/.claude/skills/wiki-query/` (SKILL.md or references/). Rewrite the instruction in place; do not append a lessons log, keep the skill as short or shorter. A check-script fix goes in the wiki repo with a matching `schema.md` change, committed with the wiki.
+- Commit only that file: `git -C ~/geek/claude-container add config/skills/wiki-query/<file>`, `git -C ~/geek/claude-container commit -m "docs(skills): wiki-query: <what and why>"`, `git -C ~/geek/claude-container push`. Never stage other files there (other sessions may have uncommitted work).
+- If nothing surfaced, change nothing. Mention in the final report what you improved, or "skill unchanged".

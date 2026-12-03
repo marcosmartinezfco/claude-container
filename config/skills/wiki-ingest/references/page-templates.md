@@ -87,12 +87,12 @@ updated: YYYY-MM-DD
 
 ## index.md line
 
-`- [[slug]] — <one-line summary> _(ingested YYYY-MM-DD)_`
+`- [[slug]] — <one-line summary, ≤ ~15 words, no dates or status>`
 
 ## log.md entry (top of file, under `# Wiki Log`)
 
 ```
-## YYYY-MM-DD — <area>: <one-line summary>
+## YYYY-MM-DD ingest | <area>: <one-line summary>
 Pages written: ...
 Pages updated: ...
 Source: ...

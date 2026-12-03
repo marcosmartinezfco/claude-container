@@ -3,7 +3,7 @@ name: wiki-audit
 description: Fact-checks a single page of the personal wiki at ~/wiki against its cited sources and writes an audit report to maintenance/. Use when the user asks to audit, verify, or fact-check a wiki page, after ingesting a high-stakes page, or when confidence in one page's accuracy is needed. Checks that every footnote supports its claim and finds uncited factual claims.
 argument-hint: "<page name or path>"
 disable-model-invocation: true
-allowed-tools: Read, Write, Edit, Grep, Glob, Agent, AskUserQuestion, ToolSearch, WebFetch, Bash(git -C ~/wiki status *), Bash(git -C ~/wiki diff *), Bash(git -C ~/wiki log *), Bash(git -C ~/wiki add *), Bash(git -C ~/wiki commit *), Bash(git -C ~/wiki push), mcp__obsidian-wiki__obsidian_get_note, mcp__obsidian-wiki__obsidian_search_notes, mcp__obsidian-wiki__obsidian_write_note
+allowed-tools: Read, Write, Edit, Grep, Glob, Agent, AskUserQuestion, ToolSearch, WebFetch, Bash(git -C ~/wiki status *), Bash(git -C ~/wiki diff *), Bash(git -C ~/wiki log *), Bash(git -C ~/wiki add *), Bash(git -C ~/wiki commit *), Bash(git -C ~/wiki push), mcp__obsidian-wiki__obsidian_get_note, mcp__obsidian-wiki__obsidian_search_notes, mcp__obsidian-wiki__obsidian_write_note, Bash(python3 ~/wiki/scripts/wiki_check.py), Bash(git -C ~/geek/claude-container add config/skills/*), Bash(git -C ~/geek/claude-container commit *), Bash(git -C ~/geek/claude-container push)
 ---
 
 # Wiki Audit
@@ -53,7 +53,7 @@ For each non-empty category ask with AskUserQuestion: "Apply fixes for <category
 Insert at the top of `log.md`, under `# Wiki Log`:
 
 ```
-## YYYY-MM-DD — audit | [[<page-slug>]] — N supported, N unsupported, N partial, N uncited
+## YYYY-MM-DD audit | [[<page-slug>]] — N supported, N unsupported, N partial, N uncited
 Report: [[audit-<page-slug>-YYYY-MM-DD]]
 Fixed: <list, or "none yet — fixes offered">
 ```
@@ -68,6 +68,16 @@ Then: `git -C ~/wiki commit -m "docs: audit <page-slug> YYYY-MM-DD"` and `git -C
 
 On push failure report the exact error; never force-push.
 
+The commit runs `wiki_check.py` via the pre-commit hook. If it fails, fix the reported errors and commit again (run `python3 ~/wiki/scripts/wiki_check.py` to recheck); never use `--no-verify`.
+
 ## 8. Report to user
 
 Report path, a one-line verdict (for example "5/8 cited claims verified, 2 uncited found"), and whether fixes were applied. If `schema.md` has no citation convention, ask with AskUserQuestion whether to add a Citations section (content from `references/citations.md`) to `schema.md`, then follow the log and commit steps for that change too.
+
+## Improve this skill (last step, every run)
+
+Skills here are self-reinforcing. Before your final report, ask: did any instruction in this skill mislead you, miss a case you hit, or need a workaround (including a false positive or gap in `~/wiki/scripts/wiki_check.py`)?
+
+- If yes: make ONE small, targeted fix in `~/.claude/skills/wiki-audit/` (SKILL.md or references/). Rewrite the instruction in place; do not append a lessons log, keep the skill as short or shorter. A check-script fix goes in the wiki repo with a matching `schema.md` change, committed with the wiki.
+- Commit only that file: `git -C ~/geek/claude-container add config/skills/wiki-audit/<file>`, `git -C ~/geek/claude-container commit -m "docs(skills): wiki-audit: <what and why>"`, `git -C ~/geek/claude-container push`. Never stage other files there (other sessions may have uncommitted work).
+- If nothing surfaced, change nothing. Mention in the final report what you improved, or "skill unchanged".

@@ -3,7 +3,7 @@ name: wiki-ingest
 description: Ingests new material into the personal wiki at ~/wiki. Use when the user asks to add, file, process, or ingest a source (URL, article, paper, file, transcript, error log, session learnings, or the inbox/ drop zone) into the wiki. One ingest may touch 10-15 pages.
 argument-hint: "[file path | URL | 'inbox' | pasted text]"
 disable-model-invocation: true
-allowed-tools: Read, Write, Edit, Grep, Glob, WebFetch, AskUserQuestion, ToolSearch, Bash(git -C ~/wiki status *), Bash(git -C ~/wiki diff *), Bash(git -C ~/wiki log *), Bash(git -C ~/wiki add *), Bash(git -C ~/wiki commit *), Bash(git -C ~/wiki push), Bash(cp * ~/wiki/raw/*), Bash(git -C ~/wiki rm *), mcp__obsidian-wiki__obsidian_search_notes, mcp__obsidian-wiki__obsidian_get_note, mcp__obsidian-wiki__obsidian_list_notes, mcp__obsidian-wiki__obsidian_write_note, mcp__obsidian-wiki__obsidian_patch_note, mcp__obsidian-wiki__obsidian_append_to_note, mcp__obsidian-wiki__obsidian_delete_note
+allowed-tools: Read, Write, Edit, Grep, Glob, WebFetch, AskUserQuestion, ToolSearch, Bash(git -C ~/wiki status *), Bash(git -C ~/wiki diff *), Bash(git -C ~/wiki log *), Bash(git -C ~/wiki add *), Bash(git -C ~/wiki commit *), Bash(git -C ~/wiki push), Bash(cp * ~/wiki/raw/*), Bash(git -C ~/wiki rm *), mcp__obsidian-wiki__obsidian_search_notes, mcp__obsidian-wiki__obsidian_get_note, mcp__obsidian-wiki__obsidian_list_notes, mcp__obsidian-wiki__obsidian_write_note, mcp__obsidian-wiki__obsidian_patch_note, mcp__obsidian-wiki__obsidian_append_to_note, mcp__obsidian-wiki__obsidian_delete_note, Bash(python3 ~/wiki/scripts/wiki_check.py), Bash(git -C ~/geek/claude-container add config/skills/*), Bash(git -C ~/geek/claude-container commit *), Bash(git -C ~/geek/claude-container push)
 ---
 
 # Wiki Ingest
@@ -51,7 +51,7 @@ For each page written or updated, add `[[links]]` to related pages AND add a lin
 - `overview.md`: update Key Entities, Current Understanding, or Open Questions only if the ingest shifts them.
 - `log.md`: insert at the top, directly under `# Wiki Log`:
   ```
-  ## YYYY-MM-DD — <area>: <one-line summary>
+  ## YYYY-MM-DD ingest | <area>: <one-line summary>
   Pages written: <paths>
   Pages updated: <paths>
   Source: <URL, path, or description>
@@ -68,6 +68,8 @@ Then: `git -C ~/wiki commit -m "docs: ingest <topic>"` and `git -C ~/wiki push`.
 
 Push failure: report the exact error; never force-push. Never commit secrets (redact tokens and keys before writing them into pages).
 
+The commit runs `wiki_check.py` via the pre-commit hook. If it fails, fix the reported errors and commit again (run `python3 ~/wiki/scripts/wiki_check.py` to recheck); never use `--no-verify`.
+
 ## 9. Clear the inbox item
 
 Only if the source came from `~/wiki/inbox/` and a copy exists in `raw/`: ask with AskUserQuestion, as a separate step from earlier questions, "Delete the inbox original?" Options: "Yes, delete", "Keep it". (`inbox/README.md` documents delete-when-done; the explicit yes here is deliberately stricter.) Delete only on an explicit yes, then delete with `git -C ~/wiki rm <file>` if the file is tracked, otherwise the MCP delete tool (`git rm` fails on untracked files) and commit the deletion (same or clearly labelled follow-up commit).
@@ -81,5 +83,13 @@ List pages created, pages updated, pages that received backlinks, and index/over
 - Appending `## <date> update` sections instead of editing in place.
 - Skipping backlinks or the index entry for a new page.
 - Summarizing an abstract rather than synthesizing.
-- Inventing `wiki/pages/`, `title:`/`sources:` requirements, or `[date] op |` log headings: this wiki uses typed directories, `tags`+`updated` frontmatter, and `## YYYY-MM-DD — summary`.
+- Inventing `wiki/pages/`, `title:`/`sources:` requirements, or `[date] op` log headings: this wiki uses typed directories, `tags`+`updated` frontmatter, and `## YYYY-MM-DD <op> | <summary>` (see schema.md).
 - Forgetting to commit and push: the wiki is a shared repo.
+
+## Improve this skill (last step, every run)
+
+Skills here are self-reinforcing. Before your final report, ask: did any instruction in this skill mislead you, miss a case you hit, or need a workaround (including a false positive or gap in `~/wiki/scripts/wiki_check.py`)?
+
+- If yes: make ONE small, targeted fix in `~/.claude/skills/wiki-ingest/` (SKILL.md or references/). Rewrite the instruction in place; do not append a lessons log, keep the skill as short or shorter. A check-script fix goes in the wiki repo with a matching `schema.md` change, committed with the wiki.
+- Commit only that file: `git -C ~/geek/claude-container add config/skills/wiki-ingest/<file>`, `git -C ~/geek/claude-container commit -m "docs(skills): wiki-ingest: <what and why>"`, `git -C ~/geek/claude-container push`. Never stage other files there (other sessions may have uncommitted work).
+- If nothing surfaced, change nothing. Mention in the final report what you improved, or "skill unchanged".
