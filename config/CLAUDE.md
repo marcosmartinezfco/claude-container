@@ -10,6 +10,7 @@
 - Run pre-commit before committing if a `.pre-commit-config.yaml` exists
 - Use conventional commits format
 - Discover commit author from `git config user.name` — do not hardcode names
+- **Worktrees live only inside their repo, under `<repo>/.claude/worktrees/<name>`** (gitignored). Never create one next to the repo or anywhere else (no `git worktree add ../x`). Prefer the EnterWorktree tool or `isolation: "worktree"`, which use that folder. Remove each worktree (`git worktree remove`) as soon as its PR merges or the work is dropped, and check `git worktree list` at the end of a session.
 
 ## SSH & Remote Access
 - Check `~/.ssh/config` for host aliases before using raw IPs or hostnames
@@ -56,9 +57,6 @@ claude mcp add obsidian-wiki --scope user \
   -e OBSIDIAN_API_KEY=<key-from-obsidian-plugin> \
   -e OBSIDIAN_BASE_URL=https://127.0.0.1:27124 \
   -- npx -y obsidian-mcp-server@latest
-
-# Token Savior (code navigation, reduces token usage)
-claude mcp add token-savior --scope user -- uvx --from "token-savior-recall[mcp]" token-savior
 ```
 
 ---

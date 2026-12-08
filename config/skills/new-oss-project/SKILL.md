@@ -1,6 +1,6 @@
 ---
 name: new-oss-project
-description: "Bootstraps a new public GitHub project in any language (stack-specific details live in per-language profiles): scaffold, OpenSpec, PR-only workflow with CI gate, branch protection, anti-AI-slop lint config, CONTRIBUTING with Gen-AI disclosure, pre-commit, token-savior registration. Use when the user wants to start, open or scaffold a new open-source repo, or says \"set it up like iptv\"."
+description: "Bootstraps a new public GitHub project in any language (stack-specific details live in per-language profiles): scaffold, OpenSpec, PR-only workflow with CI gate, branch protection, anti-AI-slop lint config, CONTRIBUTING with Gen-AI disclosure, pre-commit. Use when the user wants to start, open or scaffold a new open-source repo, or says \"set it up like iptv\"."
 ---
 
 # New open-source project
@@ -34,7 +34,7 @@ AskUserQuestion takes at most 4 questions per call: batch them (identity + stack
 ## 1. Scaffold + repo
 
 1. `mkdir -p <dir> && cd <dir> && git init -b main`
-2. Scaffold with the stack's native tool (see the stack profile). Add `.gitignore` incl. `.token-savior-cache.json`, `.DS_Store`, build dirs.
+2. Scaffold with the stack's native tool (see the stack profile). Add `.gitignore` incl. `.DS_Store`, build dirs.
 3. Minimal README, plus `LICENSE` for the chosen license (MIT: `curl -s https://raw.githubusercontent.com/spdx/license-list-data/main/text/MIT.txt`, fill `<year>` and `<copyright holders>` from `git config user.name`). Make sure the scaffold builds and passes the stack's lint rules (see profile gotchas), then first commit `chore: scaffold <name>`.
 4. Confirm with AskUserQuestion (name, visibility, owner) before creating: this publishes a repo. Then `gh repo create <name> --public --source=. --remote=origin --description "<desc>" --push`
 
@@ -47,19 +47,7 @@ AskUserQuestion takes at most 4 questions per call: batch them (identity + stack
 - Write proposal/design/specs/tasks; `openspec validate <id> --strict`; commit per the global OpenSpec commit convention (`proposal(...)`, `spec(...)`, `tasks(...)`, `feat(...)`, `archive(...)`). Include local pre-commit hooks in this change's scope, not as follow-up.
 - Then plan the product itself as further OpenSpec changes.
 
-## 3. Register with token-savior
-
-Token-savior (verified against 4.21.0 source, see wiki `reference/token-savior.md`) builds its project list once, when the stdio server starts (one server per Claude session): from `WORKSPACE_ROOTS` if set, otherwise by auto-discovery of (1) the project containing the session's cwd (nearest ancestor with `.git`/`pyproject.toml`/`package.json`/`Cargo.toml`/`go.mod`...) and (2) direct children of `~/projects ~/dev ~/src ~/code ~/repos ~/work ~/git ~/workspace ~/Projects ~/Developer`. `~/geek` is not in that list, and `~/package.json` exists, so a session started from `~/geek` lists only `marcos` (`~`).
-
-After creating the repo:
-1. `set_project_root` on the new dir (registers, indexes and activates it for this session), then `reindex` if needed. This also appends the path to `~/.local/share/token-savior/registered_projects.json`.
-2. That persisted file is NOT loaded into `list_projects` at startup. In a later session the repo is reachable with `switch_project('<name>')` (or `switch_project('<absolute path>')`), but it will not be listed until then.
-3. Simplest routine: start sessions with `cd ~/geek/<repo> && claude`, so auto-discovery registers that repo.
-4. To have several projects listed in every session, set `WORKSPACE_ROOTS=/abs/a,/abs/b` (comma-separated project paths, not parents, no globs) in the token-savior MCP server's env. This is a user config change (`claude mcp` settings); do not edit `~/.claude.json` yourself, give the user the command. It disables auto-discovery, so every new project must be appended.
-
-Keep `.token-savior-cache.json` gitignored (it is a per-project index cache and registers nothing).
-
-## 4. Quality tooling (the "anti-slop" layer)
+## 3. Quality tooling (the "anti-slop" layer)
 
 Implement via the OpenSpec change above, on a feature branch (the only commit allowed on `main` directly is the scaffold). Lint config: errors (not warnings) for the language's unsafe escape hatches (the profile lists them, e.g. force unwraps, bare excepts, `any`, `unwrap()`); size/complexity limits as warnings (tune from real friction). Then copy from `templates/` (the profile names the stack-specific files):
 
@@ -70,11 +58,11 @@ Implement via the OpenSpec change above, on a feature branch (the only commit al
 | `CONTRIBUTING.md` | `CONTRIBUTING.md` | PR-only workflow, setup, style, PR guidelines, **Gen-AI disclosure policy** (adapted from Apache Airflow's contributing docs; keep the credit) |
 | `pull_request_template.md` | `.github/pull_request_template.md` | what/why, how tested, Gen-AI disclosure checkboxes, checklist |
 | `CODEOWNERS` | `.github/CODEOWNERS` | `* @{{gh_user}}` |
-| `branch-protection.json` | used in step 5, not committed | |
+| `branch-protection.json` | used in step 4, not committed | |
 
 Plus any stack-only config the profile lists (copied from its reference repo or merged from a fragment in `templates/`). For a stack without a profile there are no templates: write `ci.yml` and `.pre-commit-config.yaml` by analogy with an existing one, keep the job name `build-and-check`, and add a profile and templates at the end (see "Keep this skill current").
 
-## 5. Land it, then lock `main`
+## 4. Land it, then lock `main`
 
 1. Branch, commit (conventional commits + attribution line), push, `gh pr create` (PR body follows the template, with Gen-AI disclosure).
 2. Poll `gh pr checks <n>` until CI is green; if it fails read `gh run view <id> --log-failed`, fix, repeat.
@@ -88,7 +76,7 @@ gh api repos/<user>/<repo>/branches/main/protection --method PUT \
 
    `<base>` is the skill's base directory announced when the skill loads. Use `--input` with a JSON file; nested `-f` flags for `checks[]` are fragile. Verify with a GET. Optionally `gh repo edit --delete-branch-on-merge`.
 
-## 6. Archive + wiki
+## 5. Archive + wiki
 
 `spec-archive` and `wiki-ingest` are user-invoked only, so this skill cannot call them. Ask the user (AskUserQuestion) whether to run `/spec-archive <id>` and `/wiki-ingest` themselves, or to do both inline as below. Either way, never `--yes` / `--skip-specs`.
 
